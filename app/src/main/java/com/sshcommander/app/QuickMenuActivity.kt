@@ -1,0 +1,184 @@
+package com.sshcommander.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.sshcommander.app.data.Command
+import com.sshcommander.app.data.CommandStore
+import com.sshcommander.app.data.RunResult
+import com.sshcommander.app.exec.AppScope
+import com.sshcommander.app.exec.Executor
+import com.sshcommander.app.ui.AppTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Прозрачное окно поверх рабочего стола.
+ *  - из виджета: показывает меню всех команд;
+ *  - из ярлыка (EXTRA_ID): сразу выполняет одну команду и показывает результат.
+ */
+class QuickMenuActivity : ComponentActivity() {
+
+    private var running by mutableStateOf<String?>(null)
+    private var result by mutableStateOf<Pair<String, RunResult>?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val all = CommandStore.load(this)
+        val autoRunId = intent.getStringExtra(Shortcuts.EXTRA_ID)
+        val commands = if (autoRunId != null) all.filter { it.id == autoRunId } else all
+
+        setContent {
+            AppTheme {
+                LaunchedEffect(Unit) {
+                    if (autoRunId != null) {
+                        val c = commands.firstOrNull()
+                        if (c != null) run(c) else {
+                            Toast.makeText(this@QuickMenuActivity, "Команда не найдена", Toast.LENGTH_SHORT).show()
+                            finish()
+                        }
+                    }
+                }
+                QuickMenu(
+                    commands = commands,
+                    running = running,
+                    result = result,
+                    onRun = ::run,
+                    onOpenApp = {
+                        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        finish()
+                    },
+                    onClose = ::finish,
+                )
+            }
+        }
+    }
+
+    private fun run(c: Command) {
+        if (running != null) return
+        running = c.id
+        result = null
+        val appCtx = applicationContext
+        AppScope.launch {
+            val r = Executor.run(appCtx, c)
+            if (isFinishing || isDestroyed) {
+                // окно уже закрыли — сообщаем результат тостом
+                Toast.makeText(appCtx, "${c.name}: " + r.message.lineSequence().first(), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            running = null
+            result = c.name to r
+            if (r.ok) {
+                delay(1400)
+                if (!isFinishing) finish()
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickMenu(
+    commands: List<Command>,
+    running: String?,
+    result: Pair<String, RunResult>?,
+    onRun: (Command) -> Unit,
+    onOpenApp: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Dialog(onDismissRequest = onClose) {
+        Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
+            Column(Modifier.padding(vertical = 16.dp).width(300.dp)) {
+                Text(
+                    "Сервер",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                )
+                if (commands.isEmpty()) {
+                    Text(
+                        "Команд пока нет. Добавьте их в приложении.",
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    )
+                }
+                commands.forEach { c ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = running == null) { onRun(c) }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(
+                            Modifier.size(40.dp).background(Color(c.icon.color), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(c.icon.res), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        Text(
+                            c.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (running == c.id) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    }
+                }
+                result?.let { (name, r) ->
+                    Surface(
+                        color = if (r.ok) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                    ) {
+                        Text(
+                            (if (r.ok) "✓ " else "✗ ") + "$name\n" + r.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onOpenApp) { Text("Настроить") }
+                    TextButton(onClick = onClose) { Text("Закрыть") }
+                }
+            }
+        }
+    }
+}

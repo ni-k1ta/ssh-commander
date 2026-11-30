@@ -1,0 +1,143 @@
+package com.sshcommander.app.exec
+
+import com.jcraft.jsch.ChannelExec
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.JSchException
+import com.jcraft.jsch.KeyPair
+import com.jcraft.jsch.UIKeyboardInteractive
+import com.jcraft.jsch.UserInfo
+import com.sshcommander.app.data.AuthType
+import com.sshcommander.app.data.Command
+import com.sshcommander.app.data.RunResult
+import com.sshcommander.app.data.SshKey
+import java.io.ByteArrayOutputStream
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+object SshRunner {
+    private const val WAIT_MS = 60_000L
+    private val SUDO_REGEX = Regex("(^|[\\s;&|(])sudo(?=\\s)")
+
+    fun run(cmd: Command, key: SshKey?): RunResult {
+        val jsch = JSch()
+        if (cmd.authType == AuthType.KEY) {
+            requireNotNull(key) { "SSH-ключ не создан. Откройте экран «SSH-ключ» в приложении." }
+            jsch.addIdentity("ssh-commander", key.privateKey.toByteArray(), key.publicKey.toByteArray(), null)
+        }
+        val session = jsch.getSession(cmd.user, cmd.host, cmd.sshPort)
+        // Домашний сервер: принимаем ключ хоста без проверки (как ssh -o StrictHostKeyChecking=no)
+        session.setConfig("StrictHostKeyChecking", "no")
+        if (cmd.authType == AuthType.PASSWORD) {
+            session.setPassword(cmd.password)
+            session.userInfo = PasswordInfo(cmd.password)
+            session.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+        } else {
+            session.setConfig("PreferredAuthentications", "publickey")
+        }
+        session.timeout = 15_000
+        session.connect(10_000)
+
+        try {
+            val useSudoPw = cmd.sudoWithPassword && cmd.sudoPassword.isNotEmpty()
+            // sudo -S читает пароль из stdin, -p '' убирает приглашение из вывода
+            val script = if (useSudoPw) cmd.script.replace(SUDO_REGEX, "$1sudo -S -p ''") else cmd.script
+
+            val channel = session.openChannel("exec") as ChannelExec
+            channel.setCommand(script)
+            val stdin = channel.outputStream
+            val stdout = channel.inputStream
+            val stderr = channel.errStream
+            channel.connect(10_000)
+
+            if (useSudoPw) {
+                stdin.write((cmd.sudoPassword + "\n").toByteArray())
+                stdin.flush()
+            }
+            stdin.close()
+
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            val deadline = System.currentTimeMillis() + WAIT_MS
+            var timedOut = false
+            while (true) {
+                while (stdout.available() > 0) {
+                    val n = stdout.read(buf); if (n < 0) break; out.write(buf, 0, n)
+                }
+                while (stderr.available() > 0) {
+                    val n = stderr.read(buf); if (n < 0) break; out.write(buf, 0, n)
+                }
+                if (channel.isClosed) {
+                    if (stdout.available() > 0 || stderr.available() > 0) continue
+                    break
+                }
+                if (!session.isConnected) break
+                if (System.currentTimeMillis() > deadline) { timedOut = true; break }
+                Thread.sleep(80)
+            }
+            val exit = channel.exitStatus
+            channel.disconnect()
+
+            val output = out.toString(Charsets.UTF_8.name()).trim().takeLast(3000)
+            return when {
+                timedOut -> RunResult(true, "Команда запущена, но не завершилась за ${WAIT_MS / 1000} с" + suffix(output))
+                exit == 0 -> RunResult(true, "Выполнено" + suffix(output))
+                exit == -1 -> RunResult(true, "Соединение закрыто сервером (похоже, он выключается или перезагружается)" + suffix(output))
+                else -> RunResult(false, "Код выхода $exit" + suffix(output) + sudoHint(output))
+            }
+        } finally {
+            session.disconnect()
+        }
+    }
+
+    private fun suffix(output: String) = if (output.isEmpty()) "" else "\n\n$output"
+
+    private fun sudoHint(output: String) =
+        if (output.contains("terminal is required") || output.contains("password is required") ||
+            output.contains("no tty present") || output.contains("incorrect password")
+        ) "\n\nsudo требует пароль: включите «sudo запрашивает пароль» в настройках команды или настройте NOPASSWD на сервере."
+        else ""
+
+    fun generateKey(): SshKey {
+        val kp = KeyPair.genKeyPair(JSch(), KeyPair.RSA, 3072)
+        try {
+            val priv = ByteArrayOutputStream().also { kp.writePrivateKey(it) }.toString("UTF-8")
+            val pub = ByteArrayOutputStream().also { kp.writePublicKey(it, "ssh-commander") }.toString("UTF-8").trim()
+            return SshKey(priv, pub)
+        } finally {
+            kp.dispose()
+        }
+    }
+
+    /** Превращает исключения в понятные сообщения. */
+    fun describe(e: Throwable): String {
+        val msg = e.message ?: e.javaClass.simpleName
+        val cause = e.cause
+        return when {
+            e is JSchException && (msg.contains("Auth fail", true) || msg.contains("Auth cancel", true)) ->
+                "Ошибка авторизации: неверный логин/пароль или ключ не добавлен на сервер"
+            e is UnknownHostException || cause is UnknownHostException -> "Не удалось найти хост: $msg"
+            e is SocketTimeoutException || cause is SocketTimeoutException || msg.contains("timeout", true) ->
+                "Сервер не отвечает (таймаут). Он включён и доступен из этой сети?"
+            e is ConnectException || cause is ConnectException || msg.contains("refused", true) ->
+                "Подключение отклонено: сервер недоступен или SSH не запущен"
+            e is NoRouteToHostException || cause is NoRouteToHostException || msg.contains("unreachable", true) ->
+                "Нет маршрута до сервера (проверьте Wi-Fi / VPN)"
+            else -> msg
+        }
+    }
+
+    private class PasswordInfo(private val pw: String) : UserInfo, UIKeyboardInteractive {
+        override fun getPassphrase(): String? = null
+        override fun getPassword(): String = pw
+        override fun promptPassword(message: String?) = true
+        override fun promptPassphrase(message: String?) = false
+        override fun promptYesNo(message: String?) = true
+        override fun showMessage(message: String?) {}
+        override fun promptKeyboardInteractive(
+            destination: String?, name: String?, instruction: String?,
+            prompt: Array<String>?, echo: BooleanArray?,
+        ): Array<String> = Array(prompt?.size ?: 0) { pw }
+    }
+}
