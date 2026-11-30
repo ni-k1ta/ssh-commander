@@ -1,64 +1,74 @@
 # SSH Commander
 
-Простое Android-приложение для быстрого управления домашним сервером:
+[![Release](https://img.shields.io/github/v/release/ni-k1ta/ssh-commander)](https://github.com/ni-k1ta/ssh-commander/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-- **Wake-on-LAN**: включение сервера magic-пакетом;
-- **SSH-скрипты**: любые команды на сервере (выключение, перезагрузка, сон, свои скрипты);
-- **виджет**: тап по нему открывает поверх рабочего стола меню со всеми командами;
-- **ярлыки**: если зажать иконку приложения, появятся первые 4 команды; любую команду можно вынести на рабочий стол отдельной иконкой (⋮ → «Ярлык на рабочий стол»).
+Android app for controlling a home server: power it on with Wake-on-LAN and run predefined commands over SSH — from the app, a home screen widget or launcher shortcuts.
 
-## Установка на телефон
+## Features
 
-Скачайте `SSHCommander.apk` со страницы [Releases](../../releases), откройте его на телефоне и разрешите установку из этого источника.
+- **Wake-on-LAN** — sends a magic packet to the server's MAC address.
+- **SSH commands** — arbitrary commands (shutdown, reboot, suspend, custom scripts); password or key-based authentication, optional `sudo` password passthrough via `sudo -S`.
+- **Home screen widget** — opens a quick menu with all commands on top of the launcher.
+- **App shortcuts** — the first four commands are available from the launcher icon; any command can be pinned as a separate home screen shortcut.
+- **Built-in key generation** — create an SSH key pair on the device and copy the public key.
 
-Или по USB с включённой отладкой:
+## Installation
 
-```
+Download `SSHCommander.apk` from the [latest release](https://github.com/ni-k1ta/ssh-commander/releases/latest) and install it on the device, or via ADB:
+
+```sh
 adb install -r SSHCommander.apk
 ```
 
-Требуется Android 8.0+.
+Requires Android 8.0 (API 26) or newer.
 
-## Настройка сервера (Linux)
+## Server setup
 
 ### Wake-on-LAN
-1. В BIOS/UEFI включите *Wake on LAN* / *Power On by PCI-E*.
-2. В системе: `sudo ethtool -s <интерфейс> wol g` (интерфейс смотрите в `ip link`).
-   Чтобы настройка сохранялась после перезагрузки, в NetworkManager выполните
-   `nmcli c modify <соединение> 802-3-ethernet.wake-on-lan magic`.
-3. MAC-адрес берите из `ip link`, строка `link/ether`.
 
-Пакет пробуждения доходит, только если телефон в той же локальной сети (Wi-Fi).
+Enable *Wake on LAN* in the BIOS/UEFI, then on the server:
 
-### Выключение по SSH без пароля sudo (рекомендуется)
+```sh
+sudo ethtool -s <iface> wol g
+# persist with NetworkManager
+nmcli c modify <connection> 802-3-ethernet.wake-on-lan magic
 ```
-sudo visudo -f /etc/sudoers.d/poweroff
-```
-Содержимое (замените `user` на своего пользователя):
+
+Magic packets are sent as a broadcast, so the phone must be on the same LAN as the server.
+
+### Passwordless power commands
+
+To run power commands without a `sudo` password, add a sudoers drop-in (`sudo visudo -f /etc/sudoers.d/poweroff`):
+
 ```
 user ALL=(ALL) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/systemctl suspend
 ```
-Другой вариант: отметить в команде «sudo запрашивает пароль». Тогда приложение само передаст пароль в `sudo -S`.
 
-### Вход по ключу
-Экран «SSH-ключ» (значок ключа вверху): создайте ключ и добавьте открытую часть в `~/.ssh/authorized_keys` на сервере.
+Alternatively, mark the command as requiring a `sudo` password and the app will supply it.
 
-## Сборка
+### Key-based authentication
 
-Нужны JDK 17 и Android SDK (API 35). Путь к SDK задаётся в `local.properties` (`sdk.dir=...`) или в переменной `ANDROID_HOME`.
+Generate a key on the *SSH key* screen and append the public key to `~/.ssh/authorized_keys` on the server.
 
+## Building from source
+
+Requirements: JDK 17, Android SDK (API 35). Set the SDK path in `local.properties` (`sdk.dir=...`) or via `ANDROID_HOME`.
+
+```sh
+./gradlew assembleRelease
 ```
-./gradlew assembleRelease        # Linux / macOS
-gradlew.bat assembleRelease      # Windows
-```
-APK появится в `app/build/outputs/apk/release/`.
 
-Стек: Kotlin, Jetpack Compose (Material 3), [JSch](https://github.com/mwiede/jsch) для SSH.
+The APK is written to `app/build/outputs/apk/release/`.
 
-## Безопасность
-- Пароли и ключ хранятся в приватном хранилище приложения (другие приложения доступа к нему не имеют, резервное копирование отключено).
-- Ключ хоста сервера не проверяется (аналог `StrictHostKeyChecking=no`). Для домашней сети это нормально, а вот для сервера в интернете так делать не стоит.
+Built with Kotlin, Jetpack Compose (Material 3) and [JSch](https://github.com/mwiede/jsch).
 
-## Лицензия
+## Security notes
+
+- Passwords and the private key are stored in app-private storage; Android backup is disabled.
+- Server host keys are **not verified** (equivalent to `StrictHostKeyChecking=no`). This is acceptable on a trusted home network but not for servers exposed to the internet.
+
+## License
 
 [MIT](LICENSE)

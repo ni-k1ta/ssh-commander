@@ -29,3 +29,6 @@ keystore.properties
 *.pem
 *.key
 .env
+
+# Personal notes (local only)
+README.personal.md
