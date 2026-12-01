@@ -23,6 +23,15 @@ object PowerRunner {
         emit: (PowerState) -> Unit,
     ): PowerState {
         val clock = { SystemClock.elapsedRealtime() }
+        val sendSsh: suspend () -> SendOutcome = {
+            try {
+                runInterruptible(Dispatchers.IO) { SshRunner.sendAndDetach(cmd, CommandStore.loadKey(ctx)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SendOutcome.Error(SshRunner.describe(e))
+            }
+        }
         return when (actionOf(cmd)) {
             PowerAction.SHUTDOWN -> PowerFlows.shutdown(
                 ShutdownConfig(
@@ -30,17 +39,17 @@ object PowerRunner {
                     timeoutMs = cmd.shutdownTimeoutSec.coerceAtLeast(5) * 1000L,
                     missesRequired = cmd.shutdownMisses.coerceAtLeast(1),
                 ),
-                prober, clock,
-                send = {
-                    try {
-                        runInterruptible(Dispatchers.IO) { SshRunner.sendAndDetach(cmd, CommandStore.loadKey(ctx)) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        SendOutcome.Error(SshRunner.describe(e))
-                    }
-                },
-                emit = emit,
+                prober, clock, send = sendSsh, emit = emit,
+            )
+            PowerAction.REBOOT -> PowerFlows.reboot(
+                RebootConfig(
+                    host = cmd.host,
+                    port = cmd.sshPort,
+                    downTimeoutMs = cmd.shutdownTimeoutSec.coerceAtLeast(5) * 1000L,
+                    missesRequired = cmd.shutdownMisses.coerceAtLeast(1),
+                    upTimeoutMs = cmd.bootTimeoutSec.coerceAtLeast(5) * 1000L,
+                ),
+                prober, clock, send = sendSsh, emit = emit,
             )
             PowerAction.WAKE -> PowerFlows.wake(
                 WakeConfig(

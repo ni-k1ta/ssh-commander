@@ -14,6 +14,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.ServerInfo
+import com.sshcommander.app.data.AuthType
+import com.sshcommander.app.data.Backup
+import com.sshcommander.app.ui.switchedToKey
 import com.sshcommander.app.ui.AppTheme
 import com.sshcommander.app.ui.EditScreen
 import com.sshcommander.app.ui.KeyScreen
@@ -56,6 +59,10 @@ private fun App() {
             onMove = { from, to ->
                 if (to in commands.indices) save(commands.toMutableList().apply { add(to, removeAt(from)) })
             },
+            onImport = { content ->
+                content.key?.let { CommandStore.saveKey(ctx, it) }
+                save(Backup.merge(commands, content.commands))
+            },
         )
         is Screen.Edit -> {
             BackHandler { screen = Screen.List }
@@ -72,6 +79,14 @@ private fun App() {
                     screen = Screen.List
                 },
                 onOpenKey = { draft -> screen = Screen.Key(back = Screen.Edit(draft, s.isNew)) },
+                onKeyInstalled = { draft ->
+                    // ключ работает — переводим на него и остальные команды этого сервера и пользователя
+                    save(commands.map { c ->
+                        if (c.authType == AuthType.PASSWORD && c.host.equals(draft.host, true) && c.user == draft.user) {
+                            c.switchedToKey()
+                        } else c
+                    })
+                },
                 onBack = { screen = Screen.List },
             )
         }

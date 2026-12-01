@@ -12,7 +12,7 @@ class ServerInfoTest {
     )
     private val off = Command(
         name = "Выключить", type = CommandType.SSH, host = "192.168.1.11", user = "admin",
-        authType = AuthType.KEY, script = "sudo poweroff", waitForShutdown = true,
+        authType = AuthType.KEY, script = "sudo poweroff", waitMode = WaitMode.SHUTDOWN,
     )
 
     @Test

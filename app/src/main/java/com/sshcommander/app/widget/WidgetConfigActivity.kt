@@ -39,8 +39,9 @@ class WidgetConfigActivity : ComponentActivity() {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
 
         val commands = CommandStore.load(this)
-        fun choose(commandId: String?) {
-            Widgets.bind(this, widgetId, commandId)
+        val toggles = com.sshcommander.app.data.ServerToggle.collect(commands)
+        fun choose(b: Widgets.Binding) {
+            Widgets.bind(this, widgetId, b)
             Widgets.update(this, AppWidgetManager.getInstance(this), intArrayOf(widgetId))
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
             finish()
@@ -57,12 +58,18 @@ class WidgetConfigActivity : ComponentActivity() {
                                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
                             )
                             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                                Option(CommandIcon.POWER, "Меню всех команд", "Тап открывает список") { choose(null) }
+                                Option(CommandIcon.POWER, "Меню всех команд", "Тап открывает список") { choose(Widgets.Binding.Menu) }
+                                toggles.forEach { t ->
+                                    Option(
+                                        CommandIcon.WAKE, "Переключатель: ${t.label}",
+                                        "В сети / выключен; тап — включить или выключить",
+                                    ) { choose(Widgets.Binding.Toggle(t.host)) }
+                                }
                                 commands.forEach { c ->
                                     Option(
                                         c.icon, c.name,
                                         if (c.powerAction != null) "Тап — запуск, статус на виджете" else "Тап — выполнить",
-                                    ) { choose(c.id) }
+                                    ) { choose(Widgets.Binding.One(c.id)) }
                                 }
                             }
                             if (commands.isEmpty()) {

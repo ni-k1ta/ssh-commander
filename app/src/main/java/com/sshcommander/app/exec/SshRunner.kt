@@ -9,6 +9,7 @@ import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
 import com.sshcommander.app.data.AuthType
 import com.sshcommander.app.data.Command
+import com.sshcommander.app.data.KnownHosts
 import com.sshcommander.app.data.RunResult
 import com.sshcommander.app.data.SshKey
 import com.sshcommander.app.power.SendOutcome
@@ -91,27 +92,72 @@ object SshRunner {
         }
         session.timeout = 15_000
         session.connect(10_000)
+        // TOFU: ключ сервера запоминается при первом подключении и сверяется при следующих
+        try {
+            val hk = session.hostKey
+            KnownHosts.verify(cmd.host, cmd.sshPort, hk.type, hk.key, hk.getFingerPrint(jsch))
+        } catch (e: KnownHosts.ChangedException) {
+            session.disconnect()
+            throw e
+        }
         return session
     }
 
+    /** Выполнить служебную команду и вернуть её вывод (stdout+stderr). Ненулевой код — исключение. */
+    fun capture(cmd: Command, key: SshKey?, script: String, timeoutMs: Long = 20_000): String {
+        val session = connect(cmd, key)
+        try {
+            val channel = session.openChannel("exec") as ChannelExec
+            channel.setCommand(script)
+            val stdout = channel.inputStream
+            val stderr = channel.errStream
+            channel.connect(10_000)
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (true) {
+                while (stdout.available() > 0) { val n = stdout.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                while (stderr.available() > 0) { val n = stderr.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                if (channel.isClosed && stdout.available() == 0 && stderr.available() == 0) break
+                if (System.currentTimeMillis() > deadline) throw java.io.IOException("команда не завершилась за ${timeoutMs / 1000} с")
+                Thread.sleep(50)
+            }
+            val text = out.toString(Charsets.UTF_8.name())
+            val exit = channel.exitStatus
+            channel.disconnect()
+            if (exit != 0) throw java.io.IOException("код выхода $exit" + suffix(text.trim().takeLast(1000)))
+            return text
+        } finally {
+            session.disconnect()
+        }
+    }
+
+    /**
+     * Установить открытый ключ приложения на сервер (как ssh-copy-id) через вход по паролю
+     * и проверить, что вход по ключу работает. Бросает исключение с причиной при неудаче.
+     */
+    fun installKey(cmd: Command, key: SshKey) {
+        require(cmd.authType == AuthType.PASSWORD) { "Нужен вход по паролю" }
+        val pub = key.publicKey.trim()
+        require(!pub.contains('\'') && !pub.contains('\n')) { "Некорректный открытый ключ" }
+        capture(
+            cmd, null,
+            "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 700 ~/.ssh && " +
+                "chmod 600 ~/.ssh/authorized_keys && " +
+                "(grep -qxF '$pub' ~/.ssh/authorized_keys || echo '$pub' >> ~/.ssh/authorized_keys)",
+        )
+        try {
+            capture(cmd.copy(authType = AuthType.KEY, password = ""), key, "true")
+        } catch (e: Exception) {
+            throw java.io.IOException(
+                "Ключ добавлен, но вход по нему не удался: ${describe(e)}. " +
+                    "Проверьте, что на сервере разрешён вход по ключу (PubkeyAuthentication yes).", e,
+            )
+        }
+    }
+
     fun run(cmd: Command, key: SshKey?): RunResult {
-        val jsch = JSch()
-        if (cmd.authType == AuthType.KEY) {
-            requireNotNull(key) { "SSH-ключ не создан. Откройте экран «SSH-ключ» в приложении." }
-            jsch.addIdentity("ssh-commander", key.privateKey.toByteArray(), key.publicKey.toByteArray(), null)
-        }
-        val session = jsch.getSession(cmd.user, cmd.host, cmd.sshPort)
-        // Домашний сервер: принимаем ключ хоста без проверки (как ssh -o StrictHostKeyChecking=no)
-        session.setConfig("StrictHostKeyChecking", "no")
-        if (cmd.authType == AuthType.PASSWORD) {
-            session.setPassword(cmd.password)
-            session.userInfo = PasswordInfo(cmd.password)
-            session.setConfig("PreferredAuthentications", "password,keyboard-interactive")
-        } else {
-            session.setConfig("PreferredAuthentications", "publickey")
-        }
-        session.timeout = 15_000
-        session.connect(10_000)
+        val session = connect(cmd, key)
 
         try {
             val useSudoPw = cmd.sudoWithPassword && cmd.sudoPassword.isNotEmpty()

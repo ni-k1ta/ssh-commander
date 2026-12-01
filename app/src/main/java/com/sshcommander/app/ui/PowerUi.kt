@@ -23,7 +23,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
 import com.sshcommander.app.data.Command
+import com.sshcommander.app.data.HostState
+import com.sshcommander.app.data.HostStatus
+import com.sshcommander.app.power.PowerAction
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.sshcommander.app.power.PowerJobs
 import com.sshcommander.app.power.PowerService
 
@@ -54,6 +63,42 @@ fun rememberPowerStarter(): (Command) -> Boolean {
         }
         PowerService.start(ctx, c)
     }
+}
+
+/** «Выполнить?» — для команд с флагом подтверждения (защита от случайного тапа). */
+@Composable
+fun ConfirmRunDialog(c: Command, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val text = when (c.powerAction) {
+        PowerAction.SHUTDOWN -> "Сервер ${c.host} будет выключен."
+        PowerAction.REBOOT -> "Сервер ${c.host} будет перезагружен."
+        PowerAction.WAKE -> "На ${c.mac.uppercase()} будет отправлен пакет пробуждения."
+        else -> "Будет выполнено на ${c.host}:\n${c.script}"
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${c.name}?") },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Выполнить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+/** Индикатор «● в сети / ● выключен» с временем последней проверки. */
+@Composable
+fun HostStateText(info: HostStatus.Info?, long: Boolean = false) {
+    val (text, color) = when (info?.state) {
+        HostState.ONLINE -> "● в сети" to Color(0xFF30A46C)
+        HostState.OFFLINE -> "● выключен" to MaterialTheme.colorScheme.onSurfaceVariant
+        HostState.UNKNOWN -> "● состояние неизвестно" to Color(0xFFD97706)
+        null -> (if (long) "состояние ещё не проверялось" else "") to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    if (text.isEmpty()) return
+    val at = info?.let { " · " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.at)) }.orEmpty()
+    Text(
+        text + at,
+        color = color,
+        style = if (long) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+    )
 }
 
 /** Карточка состояния: текст, прогресс ожидания и кнопка «Отменить ожидание». */

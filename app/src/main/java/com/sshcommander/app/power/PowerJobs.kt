@@ -2,6 +2,8 @@ package com.sshcommander.app.power
 
 import android.content.Context
 import com.sshcommander.app.data.Command
+import com.sshcommander.app.data.HostState
+import com.sshcommander.app.data.HostStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -58,7 +60,15 @@ object PowerJobs {
         publish(appCtx, cmd, action, PowerState.Sending, started)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                PowerRunner.run(appCtx, cmd) { s -> publish(appCtx, cmd, action, s, started) }
+                val r = PowerRunner.run(appCtx, cmd) { s -> publish(appCtx, cmd, action, s, started) }
+                // итог подтверждён проверками — это и есть свежее состояние сервера
+                if (r is PowerState.Succeeded) cmd.statusHost?.let { host ->
+                    when (action) {
+                        PowerAction.SHUTDOWN -> HostStatus.set(appCtx, host, HostState.OFFLINE)
+                        PowerAction.WAKE, PowerAction.REBOOT -> HostStatus.set(appCtx, host, HostState.ONLINE)
+                        PowerAction.PLAIN -> {}
+                    }
+                }
             } finally {
                 jobs.remove(cmd.id)
                 _entries.value[cmd.id]?.let(onFinished)

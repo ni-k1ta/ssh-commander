@@ -7,7 +7,7 @@ package com.sshcommander.app.power
  *
  * Чистый Kotlin без Android — используется и приложением, и виджетами, и тестами.
  */
-enum class PowerAction { SHUTDOWN, WAKE, PLAIN }
+enum class PowerAction { SHUTDOWN, REBOOT, WAKE, PLAIN }
 
 /** Результат одной проверки хоста. UNKNOWN — проверить не удалось (нет сети, ping не запустился). */
 enum class Probe { UP, DOWN, UNKNOWN }
@@ -66,12 +66,14 @@ object PowerTexts {
     fun long(action: PowerAction, s: PowerState): String = when (s) {
         PowerState.Sending -> when (action) {
             PowerAction.SHUTDOWN -> "Отправка команды выключения…"
+            PowerAction.REBOOT -> "Отправка команды перезагрузки…"
             PowerAction.WAKE -> "Отправка пакета пробуждения…"
             PowerAction.PLAIN -> "Выполнение…"
         }
-        is PowerState.Waiting -> waitingLong(s)
+        is PowerState.Waiting -> waitingLong(action, s)
         is PowerState.Succeeded -> when (action) {
             PowerAction.SHUTDOWN -> "Сервер выключен (за ${sec(s.elapsedMs)} с)"
+            PowerAction.REBOOT -> "Сервер перезагружен, SSH доступен (за ${sec(s.elapsedMs)} с)"
             PowerAction.WAKE -> "Сервер включён, SSH доступен (за ${sec(s.elapsedMs)} с)"
             PowerAction.PLAIN -> s.detail.ifEmpty { "Выполнено" }
         }
@@ -92,31 +94,37 @@ object PowerTexts {
         }
         is PowerState.Succeeded -> when (action) {
             PowerAction.SHUTDOWN -> "✓ Выключен"
+            PowerAction.REBOOT -> "✓ Перезагружен"
             PowerAction.WAKE -> "✓ Включён"
             PowerAction.PLAIN -> "✓ Готово"
         }
         is PowerState.Failed -> "✗ Ошибка"
         is PowerState.TimedOut -> when (action) {
             PowerAction.WAKE -> "✗ Не включился"
+            PowerAction.REBOOT ->
+                if (s.phase == WaitPhase.HOST_GOING_DOWN) "✗ Не перезагрузился" else "✗ Не загрузился"
             else -> "✗ Не выключился"
         }
         is PowerState.Cancelled -> "Отменено"
     }
 
-    private fun waitingLong(s: PowerState.Waiting): String {
+    private fun downProbeText(s: PowerState.Waiting) = when (s.lastProbe) {
+        Probe.UP -> "хост ещё отвечает"
+        Probe.DOWN -> "без ответа ${s.missesInRow} из ${s.missesRequired} подряд"
+        Probe.UNKNOWN -> "проверка не удалась (нет сети?)"
+        null -> "первая проверка…"
+    }
+
+    private fun waitingLong(action: PowerAction, s: PowerState.Waiting): String {
         val time = "${sec(s.elapsedMs)} с из ${sec(s.timeoutMs)}"
+        val reboot = action == PowerAction.REBOOT
         return when (s.phase) {
-            WaitPhase.HOST_GOING_DOWN -> {
-                val probe = when (s.lastProbe) {
-                    Probe.UP -> "хост ещё отвечает"
-                    Probe.DOWN -> "без ответа ${s.missesInRow} из ${s.missesRequired} подряд"
-                    Probe.UNKNOWN -> "проверка не удалась (нет сети?)"
-                    null -> "первая проверка…"
-                }
-                "Ожидание выключения: $time\n$probe"
-            }
+            WaitPhase.HOST_GOING_DOWN ->
+                (if (reboot) "Перезагрузка — ждём выключения: $time" else "Ожидание выключения: $time") +
+                    "\n" + downProbeText(s)
             WaitPhase.WAIT_PING ->
-                "Ожидание включения: $time\nждём ответа на ping · пакетов отправлено: ${s.packetsSent}" +
+                if (reboot) "Перезагрузка — сервер выключился, ждём загрузки: $time\nждём ответа на ping"
+                else "Ожидание включения: $time\nждём ответа на ping · пакетов отправлено: ${s.packetsSent}" +
                     if (s.lastProbe == Probe.UNKNOWN) " · проверка не удалась (нет сети?)" else ""
             WaitPhase.WAIT_PORT -> "Хост отвечает на ping, ждём SSH (порт ${s.port}): $time"
         }
@@ -124,17 +132,22 @@ object PowerTexts {
 
     private fun timedOutLong(action: PowerAction, s: PowerState.TimedOut): String {
         val n = sec(s.timeoutMs)
+        val upReason = when (s.phase) {
+            WaitPhase.WAIT_PORT -> "Хост отвечает на ping, но SSH (порт ${s.port}) так и не открылся."
+            else -> if (s.lastProbe == Probe.UNKNOWN) "Состояние неясно: проверка не удалась (нет сети?)."
+            else "Хост не ответил на ping."
+        }
+        val downReason = when (s.lastProbe) {
+            Probe.UP -> "Хост всё ещё отвечает на ping — возможно, завис при выключении."
+            Probe.DOWN -> "Без ответа только ${s.missesInRow} из ${s.missesRequired} проверок подряд — состояние неясно."
+            Probe.UNKNOWN, null -> "Состояние неясно: проверка не удалась (нет сети?)."
+        }
         return when (action) {
-            PowerAction.WAKE -> "Не включился за $n с\n" + when (s.phase) {
-                WaitPhase.WAIT_PORT -> "Хост отвечает на ping, но SSH (порт ${s.port}) так и не открылся."
-                else -> if (s.lastProbe == Probe.UNKNOWN) "Состояние неясно: проверка не удалась (нет сети?)."
-                else "Хост не ответил на ping."
-            }
-            else -> "Не выключился за $n с\n" + when (s.lastProbe) {
-                Probe.UP -> "Хост всё ещё отвечает на ping — возможно, завис при выключении."
-                Probe.DOWN -> "Без ответа только ${s.missesInRow} из ${s.missesRequired} проверок подряд — состояние неясно."
-                Probe.UNKNOWN, null -> "Состояние неясно: проверка не удалась (нет сети?)."
-            }
+            PowerAction.WAKE -> "Не включился за $n с\n$upReason"
+            PowerAction.REBOOT ->
+                if (s.phase == WaitPhase.HOST_GOING_DOWN) "Не ушёл в перезагрузку за $n с\n$downReason"
+                else "Выключился, но не загрузился за $n с\n$upReason"
+            else -> "Не выключился за $n с\n$downReason"
         }
     }
 }

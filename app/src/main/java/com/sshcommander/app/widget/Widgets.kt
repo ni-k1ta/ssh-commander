@@ -7,100 +7,185 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 import com.sshcommander.app.CommandsWidget
 import com.sshcommander.app.QuickMenuActivity
 import com.sshcommander.app.R
 import com.sshcommander.app.Shortcuts
+import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
+import com.sshcommander.app.data.HostState
+import com.sshcommander.app.data.HostStatus
+import com.sshcommander.app.data.ServerToggle
 import com.sshcommander.app.power.PowerJobs
 import com.sshcommander.app.power.PowerService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
- * Отрисовка виджетов. Виджет либо привязан к одной команде (тап — запуск через [PowerService],
- * статус и «✕ отменить» прямо на виджете), либо открывает меню всех команд (как раньше).
- * Сам виджет никакой работы не делает — только показывает состояние из [PowerJobs].
+ * Отрисовка виджетов. Режимы:
+ *  - одна команда: тап — запуск через [PowerService] (или окно подтверждения), статус и ✕ на виджете;
+ *  - переключатель сервера: показывает «в сети / выключен», тап — свежая проверка и нужное действие;
+ *  - меню всех команд (как в v1.0).
+ * Сам виджет никакой работы не делает — только показывает состояние.
  */
 object Widgets {
     private const val MENU = ""
+    private const val TOGGLE = "toggle:"
+
+    sealed interface Binding {
+        data object Menu : Binding
+        data class One(val commandId: String) : Binding
+        data class Toggle(val host: String) : Binding
+    }
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
-    /** id команды, к которой привязан виджет; null — меню всех команд. */
-    fun boundCommand(ctx: Context, widgetId: Int): String? =
-        prefs(ctx).getString("w_$widgetId", MENU).takeUnless { it.isNullOrEmpty() }
+    fun binding(ctx: Context, widgetId: Int): Binding {
+        val v = prefs(ctx).getString("w_$widgetId", MENU).orEmpty()
+        return when {
+            v.isEmpty() -> Binding.Menu
+            v.startsWith(TOGGLE) -> Binding.Toggle(v.removePrefix(TOGGLE))
+            else -> Binding.One(v)
+        }
+    }
 
-    fun bind(ctx: Context, widgetId: Int, commandId: String?) {
-        prefs(ctx).edit().putString("w_$widgetId", commandId ?: MENU).apply()
+    fun bind(ctx: Context, widgetId: Int, b: Binding) {
+        val v = when (b) {
+            Binding.Menu -> MENU
+            is Binding.One -> b.commandId
+            is Binding.Toggle -> TOGGLE + b.host
+        }
+        prefs(ctx).edit().putString("w_$widgetId", v).apply()
+        syncStatusWork(ctx)
     }
 
     fun unbind(ctx: Context, widgetIds: IntArray) {
         prefs(ctx).edit().apply { widgetIds.forEach { remove("w_$it") } }.apply()
+        syncStatusWork(ctx)
     }
 
+    private fun ids(ctx: Context): IntArray =
+        AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, CommandsWidget::class.java))
+
+    /** Адреса серверов, показанных переключателями (для фоновой проверки). */
+    fun toggleHosts(ctx: Context): Set<String> =
+        ids(ctx).toList().mapNotNull { (binding(ctx, it) as? Binding.Toggle)?.host }.toSet()
+
     fun updateAll(ctx: Context) {
-        val mgr = AppWidgetManager.getInstance(ctx)
-        val ids = mgr.getAppWidgetIds(ComponentName(ctx, CommandsWidget::class.java))
-        if (ids.isNotEmpty()) update(ctx, mgr, ids)
+        val ids = ids(ctx)
+        if (ids.isNotEmpty()) update(ctx, AppWidgetManager.getInstance(ctx), ids)
     }
 
     fun update(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         PowerJobs.restore(ctx)
+        HostStatus.load(ctx)
         val commands = CommandStore.load(ctx)
-        val entries = PowerJobs.entries.value
         for (widgetId in ids) {
             val views = RemoteViews(ctx.packageName, R.layout.widget_commands)
-            val cmd = boundCommand(ctx, widgetId)?.let { id -> commands.firstOrNull { it.id == id } }
-            if (cmd == null) {
-                // меню всех команд
-                views.setImageViewResource(R.id.widget_icon, R.drawable.ic_power)
-                views.setInt(R.id.widget_icon, "setColorFilter", 0xFF4ADE80.toInt())
-                views.setTextViewText(R.id.widget_label, ctx.getString(R.string.widget_label))
-                val active = entries.values.filter { it.active }.minByOrNull { it.startedAt }
-                setStatus(views, active?.shortText, null, active != null)
-                views.setViewVisibility(R.id.widget_cancel, View.GONE)
-                views.setOnClickPendingIntent(R.id.widget_root, menuIntent(ctx, widgetId))
-            } else {
-                val e = entries[cmd.id]
-                views.setImageViewResource(R.id.widget_icon, cmd.icon.res)
-                views.setInt(R.id.widget_icon, "setColorFilter", cmd.icon.color.toInt())
-                views.setTextViewText(R.id.widget_label, cmd.name)
-                val status = when {
-                    e == null -> null
-                    e.active -> e.shortText
-                    else -> e.shortText + " · " + TIME.format(Date(e.updatedAt))
-                }
-                setStatus(views, status, e?.ok, e?.active == true)
-                if (e?.active == true) {
-                    // идёт выполнение: тап — подробности, ✕ — отменить ожидание
-                    views.setViewVisibility(R.id.widget_cancel, View.VISIBLE)
-                    views.setOnClickPendingIntent(R.id.widget_cancel, PowerService.cancelIntent(ctx, cmd.id))
-                    views.setOnClickPendingIntent(
-                        R.id.widget_root,
-                        PendingIntent.getActivity(
-                            ctx, widgetId,
-                            Shortcuts.runIntent(ctx, cmd.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                        ),
-                    )
-                } else {
-                    views.setViewVisibility(R.id.widget_cancel, View.GONE)
-                    views.setOnClickPendingIntent(
-                        R.id.widget_root,
-                        PendingIntent.getForegroundService(
-                            ctx, widgetId, PowerService.startIntentForId(ctx, cmd.id),
-                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                        ),
-                    )
-                }
+            when (val b = binding(ctx, widgetId)) {
+                is Binding.One -> commands.firstOrNull { it.id == b.commandId }
+                    ?.let { renderCommand(ctx, views, widgetId, it) } ?: renderMenu(ctx, views, widgetId)
+                is Binding.Toggle -> renderToggle(ctx, views, widgetId, b.host, commands)
+                Binding.Menu -> renderMenu(ctx, views, widgetId)
             }
             mgr.updateAppWidget(widgetId, views)
         }
     }
 
-    private val TIME = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private fun renderMenu(ctx: Context, views: RemoteViews, widgetId: Int) {
+        val entries = PowerJobs.entries.value
+        views.setImageViewResource(R.id.widget_icon, R.drawable.ic_power)
+        views.setInt(R.id.widget_icon, "setColorFilter", 0xFF4ADE80.toInt())
+        views.setTextViewText(R.id.widget_label, ctx.getString(R.string.widget_label))
+        val active = entries.values.filter { it.active }.minByOrNull { it.startedAt }
+        setStatus(views, active?.shortText, null, active != null)
+        views.setViewVisibility(R.id.widget_cancel, View.GONE)
+        views.setOnClickPendingIntent(
+            R.id.widget_root,
+            activityIntent(ctx, widgetId, Intent(ctx, QuickMenuActivity::class.java)),
+        )
+    }
+
+    private fun renderCommand(ctx: Context, views: RemoteViews, widgetId: Int, cmd: Command) {
+        val e = PowerJobs.entries.value[cmd.id]
+        views.setImageViewResource(R.id.widget_icon, cmd.icon.res)
+        views.setInt(R.id.widget_icon, "setColorFilter", cmd.icon.color.toInt())
+        views.setTextViewText(R.id.widget_label, cmd.name)
+        val status = when {
+            e == null -> null
+            e.active -> e.shortText
+            else -> e.shortText + " · " + time(e.updatedAt)
+        }
+        setStatus(views, status, e?.ok, e?.active == true)
+        when {
+            e?.active == true -> {
+                // идёт выполнение: тап — подробности, ✕ — отменить ожидание
+                views.setViewVisibility(R.id.widget_cancel, View.VISIBLE)
+                views.setOnClickPendingIntent(R.id.widget_cancel, PowerService.cancelIntent(ctx, cmd.id))
+                views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
+            }
+            cmd.confirmRun -> {
+                // с подтверждением: окно спросит «Выполнить?»
+                views.setViewVisibility(R.id.widget_cancel, View.GONE)
+                views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
+            }
+            else -> {
+                views.setViewVisibility(R.id.widget_cancel, View.GONE)
+                views.setOnClickPendingIntent(
+                    R.id.widget_root,
+                    PendingIntent.getForegroundService(
+                        ctx, widgetId, PowerService.startIntentForId(ctx, cmd.id),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun renderToggle(ctx: Context, views: RemoteViews, widgetId: Int, host: String, commands: List<Command>) {
+        val toggle = ServerToggle.find(commands, host)
+        val status = HostStatus.get(ctx, host)
+        val entries = PowerJobs.entries.value
+        val active = listOfNotNull(toggle?.wake, toggle?.shutdown).mapNotNull { entries[it.id] }.firstOrNull { it.active }
+        val state = status?.state ?: HostState.UNKNOWN
+        val (icon, color, label) = when {
+            active != null -> Triple(R.drawable.ic_power, 0xFFFBBF24, active.name)
+            state == HostState.ONLINE -> Triple(R.drawable.ic_power, 0xFF4ADE80, "В сети")
+            state == HostState.OFFLINE -> Triple(R.drawable.ic_wake, 0xFF94A3B8, "Выключен")
+            else -> Triple(R.drawable.ic_power, 0xFF94A3B8, "Сервер")
+        }
+        views.setImageViewResource(R.id.widget_icon, icon)
+        views.setInt(R.id.widget_icon, "setColorFilter", color.toInt())
+        views.setTextViewText(R.id.widget_label, label)
+        val text = when {
+            toggle == null -> "нет команд"
+            active != null -> active.shortText
+            status != null -> host + " · " + time(status.at)
+            else -> host
+        }
+        setStatus(views, text, null, active != null)
+        if (active != null) {
+            views.setViewVisibility(R.id.widget_cancel, View.VISIBLE)
+            views.setOnClickPendingIntent(R.id.widget_cancel, PowerService.cancelIntent(ctx, active.commandId))
+        } else {
+            views.setViewVisibility(R.id.widget_cancel, View.GONE)
+        }
+        views.setOnClickPendingIntent(
+            R.id.widget_root,
+            activityIntent(ctx, widgetId, QuickMenuActivity.toggleIntent(ctx, host)),
+        )
+    }
+
+    private fun time(at: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
 
     private fun setStatus(views: RemoteViews, text: String?, ok: Boolean?, active: Boolean) {
         if (text.isNullOrEmpty()) {
@@ -118,9 +203,39 @@ object Widgets {
         views.setTextColor(R.id.widget_status, color.toInt())
     }
 
-    private fun menuIntent(ctx: Context, widgetId: Int) = PendingIntent.getActivity(
+    private fun activityIntent(ctx: Context, widgetId: Int, intent: Intent) = PendingIntent.getActivity(
         ctx, widgetId,
-        Intent(ctx, QuickMenuActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    // ── Фоновая проверка статуса для переключателей: Android даёт не чаще раза в ~15 минут ──
+
+    private const val WORK = "host_status"
+
+    fun syncStatusWork(ctx: Context) {
+        val wm = WorkManager.getInstance(ctx)
+        if (toggleHosts(ctx).isEmpty()) {
+            wm.cancelUniqueWork(WORK)
+            return
+        }
+        val req = PeriodicWorkRequestBuilder<StatusWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+}
+
+class StatusWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        val commands = CommandStore.load(ctx)
+        for (host in Widgets.toggleHosts(ctx)) {
+            val t = ServerToggle.find(commands, host) ?: continue
+            if (PowerJobs.isRunning(t.wake?.id ?: "") || PowerJobs.isRunning(t.shutdown?.id ?: "")) continue
+            HostStatus.refresh(ctx, host, t.port)
+        }
+        Widgets.updateAll(ctx)
+        return Result.success()
+    }
 }

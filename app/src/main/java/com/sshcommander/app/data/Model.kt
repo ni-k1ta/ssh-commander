@@ -10,6 +10,9 @@ enum class CommandType { WOL, SSH }
 
 enum class AuthType { PASSWORD, KEY }
 
+/** Чего ждать после SSH-команды. */
+enum class WaitMode { NONE, SHUTDOWN, REBOOT }
+
 enum class CommandIcon(@DrawableRes val res: Int, val color: Long) {
     POWER(R.drawable.ic_power, 0xFFE5484D),
     WAKE(R.drawable.ic_wake, 0xFF30A46C),
@@ -36,9 +39,9 @@ data class Command(
     val script: String = "",
     val sudoWithPassword: Boolean = false,
     val sudoPassword: String = "",
-    // Ожидание результата (выключение / включение)
-    /** SSH: после отправки ждать, пока хост перестанет отвечать на ping. */
-    val waitForShutdown: Boolean = false,
+    // Ожидание результата
+    /** SSH: после отправки ждать выключения (или выключения и загрузки) хоста. */
+    val waitMode: WaitMode = WaitMode.NONE,
     /** WoL: ждать ответа на ping, затем открытия SSH-порта (host + sshPort). */
     val waitForBoot: Boolean = true,
     val shutdownTimeoutSec: Int = DEFAULT_SHUTDOWN_TIMEOUT,
@@ -46,16 +49,23 @@ data class Command(
     val bootTimeoutSec: Int = DEFAULT_BOOT_TIMEOUT,
     val wolResendIntervalSec: Int = DEFAULT_WOL_RESEND_INTERVAL,
     val wolResendWindowSec: Int = DEFAULT_WOL_RESEND_WINDOW,
+    /** Спрашивать подтверждение при запуске с рабочего стола / из меню / шторки. */
+    val confirmRun: Boolean = false,
 ) {
     /** Какое действие с ожиданием результата выполняет команда; null — обычная команда. */
     val powerAction: PowerAction?
         get() = when {
-            type == CommandType.SSH && waitForShutdown -> PowerAction.SHUTDOWN
+            type == CommandType.SSH && waitMode == WaitMode.SHUTDOWN -> PowerAction.SHUTDOWN
+            type == CommandType.SSH && waitMode == WaitMode.REBOOT -> PowerAction.REBOOT
             waitsForBoot -> PowerAction.WAKE
             else -> null
         }
 
     val waitsForBoot: Boolean get() = type == CommandType.WOL && waitForBoot && host.isNotBlank()
+
+    /** Адрес сервера, который можно пинговать (для статуса «в сети»). */
+    val statusHost: String?
+        get() = host.trim().takeIf { it.isNotEmpty() && (type == CommandType.SSH || waitsForBoot) }
 
     val subtitle: String
         get() = when (type) {
@@ -88,13 +98,14 @@ data class Command(
         put("script", script)
         put("sudoWithPassword", sudoWithPassword)
         put("sudoPassword", sudoPassword)
-        put("waitForShutdown", waitForShutdown)
+        put("waitMode", waitMode.name)
         put("waitForBoot", waitForBoot)
         put("shutdownTimeoutSec", shutdownTimeoutSec)
         put("shutdownMisses", shutdownMisses)
         put("bootTimeoutSec", bootTimeoutSec)
         put("wolResendIntervalSec", wolResendIntervalSec)
         put("wolResendWindowSec", wolResendWindowSec)
+        put("confirmRun", confirmRun)
     }
 
     companion object {
@@ -105,36 +116,57 @@ data class Command(
         const val DEFAULT_WOL_RESEND_WINDOW = 60
 
         private val POWEROFF_REGEX = Regex("\\b(poweroff|halt)\\b|\\bshutdown\\b(?!.*\\s-r\\b)")
+        private val REBOOT_REGEX = Regex("\\breboot\\b|\\bshutdown\\b.*\\s-r\\b")
 
         /** Похожа ли команда на выключение (миграция старых команд, у которых ещё нет флага). */
         fun looksLikePoweroff(script: String) = POWEROFF_REGEX.containsMatchIn(script)
 
-        fun fromJson(o: JSONObject) = Command(
-            id = o.optString("id").ifEmpty { UUID.randomUUID().toString() },
-            name = o.optString("name"),
-            type = parseEnum(o.optString("type"), CommandType.SSH),
-            icon = parseEnum(o.optString("icon"), CommandIcon.TERMINAL),
-            mac = o.optString("mac"),
-            broadcast = o.optString("broadcast", "255.255.255.255"),
-            wolPort = o.optInt("wolPort", 9),
-            host = o.optString("host"),
-            sshPort = o.optInt("sshPort", 22),
-            user = o.optString("user"),
-            authType = parseEnum(o.optString("authType"), AuthType.PASSWORD),
-            password = o.optString("password"),
-            script = o.optString("script"),
-            sudoWithPassword = o.optBoolean("sudoWithPassword", false),
-            sudoPassword = o.optString("sudoPassword"),
-            // старые команды выключения (до появления флага) получают его автоматически
-            waitForShutdown = if (o.has("waitForShutdown")) o.optBoolean("waitForShutdown")
-            else o.optString("type") == CommandType.SSH.name && looksLikePoweroff(o.optString("script")),
-            waitForBoot = o.optBoolean("waitForBoot", true),
-            shutdownTimeoutSec = o.optInt("shutdownTimeoutSec", DEFAULT_SHUTDOWN_TIMEOUT),
-            shutdownMisses = o.optInt("shutdownMisses", DEFAULT_SHUTDOWN_MISSES),
-            bootTimeoutSec = o.optInt("bootTimeoutSec", DEFAULT_BOOT_TIMEOUT),
-            wolResendIntervalSec = o.optInt("wolResendIntervalSec", DEFAULT_WOL_RESEND_INTERVAL),
-            wolResendWindowSec = o.optInt("wolResendWindowSec", DEFAULT_WOL_RESEND_WINDOW),
-        )
+        fun looksLikeReboot(script: String) = REBOOT_REGEX.containsMatchIn(script)
+
+        /** Режим ожидания, который разумно предложить для скрипта. */
+        fun suggestedWaitMode(script: String) = when {
+            looksLikeReboot(script) -> WaitMode.REBOOT
+            looksLikePoweroff(script) -> WaitMode.SHUTDOWN
+            else -> WaitMode.NONE
+        }
+
+        fun fromJson(o: JSONObject): Command {
+            val isSsh = o.optString("type") == CommandType.SSH.name
+            val waitMode = when {
+                o.has("waitMode") -> parseEnum(o.optString("waitMode"), WaitMode.NONE)
+                // v1.1: булев флаг
+                o.has("waitForShutdown") -> if (o.optBoolean("waitForShutdown")) WaitMode.SHUTDOWN else WaitMode.NONE
+                // v1.0: старые команды выключения получают ожидание автоматически
+                isSsh && looksLikePoweroff(o.optString("script")) -> WaitMode.SHUTDOWN
+                else -> WaitMode.NONE
+            }
+            return Command(
+                id = o.optString("id").ifEmpty { UUID.randomUUID().toString() },
+                name = o.optString("name"),
+                type = parseEnum(o.optString("type"), CommandType.SSH),
+                icon = parseEnum(o.optString("icon"), CommandIcon.TERMINAL),
+                mac = o.optString("mac"),
+                broadcast = o.optString("broadcast", "255.255.255.255"),
+                wolPort = o.optInt("wolPort", 9),
+                host = o.optString("host"),
+                sshPort = o.optInt("sshPort", 22),
+                user = o.optString("user"),
+                authType = parseEnum(o.optString("authType"), AuthType.PASSWORD),
+                password = o.optString("password"),
+                script = o.optString("script"),
+                sudoWithPassword = o.optBoolean("sudoWithPassword", false),
+                sudoPassword = o.optString("sudoPassword"),
+                waitMode = waitMode,
+                waitForBoot = o.optBoolean("waitForBoot", true),
+                shutdownTimeoutSec = o.optInt("shutdownTimeoutSec", DEFAULT_SHUTDOWN_TIMEOUT),
+                shutdownMisses = o.optInt("shutdownMisses", DEFAULT_SHUTDOWN_MISSES),
+                bootTimeoutSec = o.optInt("bootTimeoutSec", DEFAULT_BOOT_TIMEOUT),
+                wolResendIntervalSec = o.optInt("wolResendIntervalSec", DEFAULT_WOL_RESEND_INTERVAL),
+                wolResendWindowSec = o.optInt("wolResendWindowSec", DEFAULT_WOL_RESEND_WINDOW),
+                // до v2.0 подтверждения не было: включаем его для выключения — защита от случайного тапа
+                confirmRun = if (o.has("confirmRun")) o.optBoolean("confirmRun") else waitMode == WaitMode.SHUTDOWN,
+            )
+        }
     }
 }
 

@@ -1,0 +1,90 @@
+package com.sshcommander.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import java.util.Base64
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Экспорт/импорт команд и SSH-ключа в файл. С паролем файл шифруется
+ * (PBKDF2-HMAC-SHA256 → AES-256-GCM), без пароля — обычный JSON.
+ */
+object Backup {
+    private const val FORMAT = "ssh-commander-backup"
+    private const val ITERATIONS = 120_000
+
+    class NeedPasswordException : Exception("Файл зашифрован — введите пароль")
+    class WrongPasswordException : Exception("Неверный пароль")
+    class BadFileException(msg: String) : Exception(msg)
+
+    data class Content(val commands: List<Command>, val key: SshKey?)
+
+    fun export(content: Content, password: String?): String {
+        val payload = JSONObject()
+            .put("commands", JSONArray().apply { content.commands.forEach { put(it.toJson()) } })
+        content.key?.let { payload.put("key", JSONObject().put("private", it.privateKey).put("public", it.publicKey)) }
+
+        val root = JSONObject().put("format", FORMAT).put("version", 1)
+        if (password.isNullOrEmpty()) {
+            root.put("data", payload)
+        } else {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.ENCRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv))
+            val ct = c.doFinal(payload.toString().toByteArray(Charsets.UTF_8))
+            root.put(
+                "encrypted",
+                JSONObject().put("kdf", "PBKDF2WithHmacSHA256").put("iterations", ITERATIONS)
+                    .put("salt", b64(salt)).put("iv", b64(iv)).put("data", b64(ct)),
+            )
+        }
+        return root.toString(2)
+    }
+
+    fun isEncrypted(text: String): Boolean = runCatching { JSONObject(text).has("encrypted") }.getOrDefault(false)
+
+    fun import(text: String, password: String?): Content {
+        val root = try { JSONObject(text) } catch (e: Exception) { throw BadFileException("Это не файл резервной копии") }
+        if (root.optString("format") != FORMAT) throw BadFileException("Это не файл резервной копии SSH Commander")
+        val payload = if (root.has("encrypted")) {
+            if (password.isNullOrEmpty()) throw NeedPasswordException()
+            val e = root.getJSONObject("encrypted")
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(
+                Cipher.DECRYPT_MODE,
+                derive(password, unb64(e.getString("salt")), e.optInt("iterations", ITERATIONS)),
+                GCMParameterSpec(128, unb64(e.getString("iv"))),
+            )
+            val plain = try { c.doFinal(unb64(e.getString("data"))) } catch (_: AEADBadTagException) { throw WrongPasswordException() }
+            JSONObject(String(plain, Charsets.UTF_8))
+        } else {
+            root.optJSONObject("data") ?: throw BadFileException("В файле нет данных")
+        }
+        val arr = payload.optJSONArray("commands") ?: JSONArray()
+        val commands = (0 until arr.length()).map { Command.fromJson(arr.getJSONObject(it)) }
+        val key = payload.optJSONObject("key")?.let { SshKey(it.getString("private"), it.getString("public")) }
+        return Content(commands, key)
+    }
+
+    /** Слияние по id: совпадающие команды заменяются, новые добавляются в конец. */
+    fun merge(current: List<Command>, imported: List<Command>): List<Command> {
+        val byId = imported.associateBy { it.id }
+        return current.map { byId[it.id] ?: it } + imported.filter { i -> current.none { it.id == i.id } }
+    }
+
+    private fun derive(password: String, salt: ByteArray, iterations: Int = ITERATIONS): SecretKeySpec {
+        val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val bytes = f.generateSecret(PBEKeySpec(password.toCharArray(), salt, iterations, 256)).encoded
+        return SecretKeySpec(bytes, "AES")
+    }
+
+    private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
+    private fun unb64(s: String) = Base64.getDecoder().decode(s)
+}
