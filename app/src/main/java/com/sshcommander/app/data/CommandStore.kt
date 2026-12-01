@@ -2,6 +2,7 @@ package com.sshcommander.app.data
 
 import android.content.Context
 import com.sshcommander.app.Shortcuts
+import com.sshcommander.app.widget.Widgets
 import org.json.JSONArray
 
 /** Хранение команд и SSH-ключа в приватных SharedPreferences приложения. */
@@ -24,6 +25,7 @@ object CommandStore {
         list.forEach { arr.put(it.toJson()) }
         prefs(ctx).edit().putString("commands", arr.toString()).apply()
         Shortcuts.update(ctx, list)
+        Widgets.updateAll(ctx) // название/иконка команды на виджетах
     }
 
     fun loadKey(ctx: Context): SshKey? {

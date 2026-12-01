@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +95,7 @@ import com.sshcommander.app.data.RunResult
 import com.sshcommander.app.exec.Executor
 import com.sshcommander.app.exec.SshRunner
 import com.sshcommander.app.exec.WakeOnLan
+import com.sshcommander.app.power.PowerJobs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,9 +114,25 @@ fun ListScreen(
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(setOf<String>()) }
     var result by remember { mutableStateOf<Pair<String, RunResult>?>(null) }
+    val entries = rememberPowerEntries()
+    val startPower = rememberPowerStarter()
+
+    // действие с ожиданием завершилось, пока экран открыт, — показываем итог диалогом
+    var prevActive by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(entries) {
+        val nowActive = entries.values.filter { it.active }.map { it.commandId }.toSet()
+        (prevActive - nowActive).forEach { id ->
+            entries[id]?.let { e -> result = e.name to RunResult(e.ok == true, e.longText) }
+        }
+        prevActive = nowActive
+    }
 
     fun run(c: Command) {
-        if (c.id in running) return
+        if (c.id in running || entries[c.id]?.active == true) return
+        if (c.powerAction != null) {
+            if (!startPower(c)) result = c.name to RunResult(false, "Не удалось запустить фоновое выполнение")
+            return
+        }
         running = running + c.id
         scope.launch {
             val r = Executor.run(ctx, c)
@@ -152,7 +170,8 @@ fun ListScreen(
             itemsIndexed(commands, key = { _, c -> c.id }) { i, c ->
                 CommandCard(
                     c = c,
-                    isRunning = c.id in running,
+                    isRunning = c.id in running || entries[c.id]?.active == true,
+                    power = entries[c.id]?.takeIf { c.powerAction != null },
                     onRun = { run(c) },
                     onClick = { onEdit(c) },
                     onUp = if (i > 0) ({ onMove(i, i - 1) }) else null,
@@ -180,6 +199,7 @@ fun IconBadge(icon: CommandIcon, size: Int = 44) {
 private fun CommandCard(
     c: Command,
     isRunning: Boolean,
+    power: PowerJobs.Entry?,
     onRun: () -> Unit,
     onClick: () -> Unit,
     onUp: (() -> Unit)?,
@@ -188,6 +208,7 @@ private fun CommandCard(
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+      Column {
         Row(
             Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -223,6 +244,26 @@ private fun CommandCard(
                 }
             }
         }
+        when {
+            power == null -> {}
+            power.active -> PowerStatusCard(
+                power,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                onCancel = { PowerJobs.cancel(c.id) },
+            )
+            else -> Text(
+                "Последний запуск: ${power.shortText} · " +
+                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(power.updatedAt)),
+                style = MaterialTheme.typography.bodySmall,
+                color = when (power.ok) {
+                    true -> MaterialTheme.colorScheme.primary
+                    false -> MaterialTheme.colorScheme.error
+                    null -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(start = 72.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
+      }
     }
 }
 
@@ -243,7 +284,7 @@ private fun EmptyState(onAdd: (Command?) -> Unit) {
                     onAdd(
                         Command(
                             name = "Выключить сервер", type = CommandType.SSH, icon = CommandIcon.POWER,
-                            script = "sudo systemctl poweroff",
+                            script = "sudo systemctl poweroff", waitForShutdown = true,
                         )
                     )
                 },
@@ -263,7 +304,7 @@ private fun HintCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Быстрый запуск", style = MaterialTheme.typography.titleSmall)
             Text(
-                "• Виджет «SSH Commander» на рабочем столе: тап открывает меню команд.\n" +
+                "• Виджет «SSH Commander» на рабочем столе: одна команда со статусом выполнения или меню всех команд.\n" +
                     "• Зажмите иконку приложения: первые 4 команды появятся в меню.\n" +
                     "• «⋮ → Ярлык на рабочий стол»: команда в один тап.",
                 style = MaterialTheme.typography.bodySmall,
@@ -319,6 +360,12 @@ private fun validate(d: Command): String? = when {
     d.type == CommandType.SSH && d.sshPort !in 1..65535 -> "Неверный порт"
     d.type == CommandType.SSH && d.user.isBlank() -> "Укажите пользователя"
     d.type == CommandType.SSH && d.script.isBlank() -> "Укажите команду"
+    d.type == CommandType.WOL && d.waitForBoot && d.host.isBlank() -> "Укажите IP сервера, чтобы дождаться включения"
+    d.type == CommandType.WOL && d.waitForBoot && d.sshPort !in 1..65535 -> "Неверный порт SSH"
+    d.type == CommandType.WOL && d.waitForBoot && d.bootTimeoutSec !in 10..3600 -> "Таймаут включения: от 10 до 3600 с"
+    d.type == CommandType.WOL && d.waitForBoot && d.wolResendIntervalSec !in 1..600 -> "Интервал повтора пакета: от 1 до 600 с"
+    d.type == CommandType.SSH && d.waitForShutdown && d.shutdownTimeoutSec !in 10..3600 -> "Таймаут выключения: от 10 до 3600 с"
+    d.type == CommandType.SSH && d.waitForShutdown && d.shutdownMisses !in 1..60 -> "Проверок подряд без ответа: от 1 до 60"
     else -> null
 }
 
@@ -337,6 +384,9 @@ fun EditScreen(
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<RunResult?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val entries = rememberPowerEntries()
+    val startPower = rememberPowerStarter()
+    var powerSince by remember { mutableStateOf<Long?>(if (entries[initial.id]?.active == true) 0L else null) }
     val error = validate(d.normalized())
 
     Scaffold(
@@ -403,20 +453,30 @@ fun EditScreen(
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             testResult?.let { ResultCard(it) }
+            val power = powerSince?.let { since -> entries[d.id]?.takeIf { it.active || it.startedAt >= since } }
+            power?.let { PowerStatusCard(it, onCancel = { PowerJobs.cancel(d.id) }) }
+            val powerActive = entries[d.id]?.active == true
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = {
-                        testing = true; testResult = null
+                        testResult = null
+                        val cmd = d.normalized()
+                        if (cmd.powerAction != null) {
+                            powerSince = System.currentTimeMillis() - 500
+                            if (!startPower(cmd)) testResult = RunResult(false, "Не удалось запустить фоновое выполнение")
+                            return@OutlinedButton
+                        }
+                        testing = true
                         scope.launch {
-                            testResult = Executor.run(ctx, d.normalized())
+                            testResult = Executor.run(ctx, cmd)
                             testing = false
                         }
                     },
-                    enabled = error == null && !testing,
+                    enabled = error == null && !testing && !powerActive,
                     modifier = Modifier.weight(1f),
                 ) {
-                    if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    if (testing || powerActive) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Text("Выполнить сейчас")
                 }
                 Button(
@@ -487,6 +547,41 @@ private fun WolFields(d: Command, onChange: (Command) -> Unit) {
             "Обычно подходит 255.255.255.255 или адрес вида 192.168.1.255. " +
             "На сервере WoL должен быть включён в BIOS и в системе (ethtool -s <интерфейс> wol g)."
     )
+
+    CheckRow("Ждать включения (ping, затем SSH)", d.waitForBoot) { onChange(d.copy(waitForBoot = it)) }
+    if (d.waitForBoot) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                d.host, { onChange(d.copy(host = it)) },
+                label = { Text("IP сервера") },
+                placeholder = { Text("192.168.1.10") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.weight(1f),
+            )
+            PortField(d.sshPort, { onChange(d.copy(sshPort = it)) }, Modifier.width(100.dp), label = "Порт SSH")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PortField(d.bootTimeoutSec, { onChange(d.copy(bootTimeoutSec = it)) }, Modifier.weight(1f), label = "Таймаут, с")
+            PortField(d.wolResendIntervalSec, { onChange(d.copy(wolResendIntervalSec = it)) }, Modifier.weight(1f), label = "Повтор, с")
+            PortField(d.wolResendWindowSec, { onChange(d.copy(wolResendWindowSec = it)) }, Modifier.weight(1f), label = "Повторять, с")
+        }
+        Hint(
+            "Пакет повторяется каждые «Повтор» секунд в течение первых «Повторять» секунд, пока сервер не ответит на ping. " +
+                "«Включён» — только когда открылся порт SSH."
+        )
+    }
+}
+
+@Composable
+private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) },
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+        Text(text)
+    }
 }
 
 @Composable
@@ -557,8 +652,24 @@ private fun SshFields(d: Command, onChange: (Command) -> Unit, onOpenKey: () -> 
             "Сон" to "sudo systemctl suspend",
             "Аптайм" to "uptime",
         ).forEach { (label, script) ->
-            AssistChip(onClick = { onChange(d.copy(script = script)) }, label = { Text(label) })
+            AssistChip(
+                onClick = { onChange(d.copy(script = script, waitForShutdown = Command.looksLikePoweroff(script))) },
+                label = { Text(label) },
+            )
         }
+    }
+
+    CheckRow("Ждать выключения хоста", d.waitForShutdown) { onChange(d.copy(waitForShutdown = it)) }
+    if (d.waitForShutdown) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PortField(d.shutdownTimeoutSec, { onChange(d.copy(shutdownTimeoutSec = it)) }, Modifier.weight(1f), label = "Таймаут, с")
+            PortField(d.shutdownMisses, { onChange(d.copy(shutdownMisses = it)) }, Modifier.weight(1f), label = "Без ответа подряд")
+        }
+        Hint(
+            "После отправки команды разрыв SSH-соединения считается нормой. Затем хост пингуется раз в секунду; " +
+                "«Выключен» — когда он не ответил заданное число раз подряд. Если за таймаут этого не случилось — " +
+                "«Не выключился» (например, сервер завис при выключении)."
+        )
     }
 
     Row(

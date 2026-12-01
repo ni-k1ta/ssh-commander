@@ -2,6 +2,7 @@ package com.sshcommander.app.data
 
 import androidx.annotation.DrawableRes
 import com.sshcommander.app.R
+import com.sshcommander.app.power.PowerAction
 import org.json.JSONObject
 import java.util.UUID
 
@@ -35,10 +36,30 @@ data class Command(
     val script: String = "",
     val sudoWithPassword: Boolean = false,
     val sudoPassword: String = "",
+    // Ожидание результата (выключение / включение)
+    /** SSH: после отправки ждать, пока хост перестанет отвечать на ping. */
+    val waitForShutdown: Boolean = false,
+    /** WoL: ждать ответа на ping, затем открытия SSH-порта (host + sshPort). */
+    val waitForBoot: Boolean = true,
+    val shutdownTimeoutSec: Int = DEFAULT_SHUTDOWN_TIMEOUT,
+    val shutdownMisses: Int = DEFAULT_SHUTDOWN_MISSES,
+    val bootTimeoutSec: Int = DEFAULT_BOOT_TIMEOUT,
+    val wolResendIntervalSec: Int = DEFAULT_WOL_RESEND_INTERVAL,
+    val wolResendWindowSec: Int = DEFAULT_WOL_RESEND_WINDOW,
 ) {
+    /** Какое действие с ожиданием результата выполняет команда; null — обычная команда. */
+    val powerAction: PowerAction?
+        get() = when {
+            type == CommandType.SSH && waitForShutdown -> PowerAction.SHUTDOWN
+            waitsForBoot -> PowerAction.WAKE
+            else -> null
+        }
+
+    val waitsForBoot: Boolean get() = type == CommandType.WOL && waitForBoot && host.isNotBlank()
+
     val subtitle: String
         get() = when (type) {
-            CommandType.WOL -> "Wake-on-LAN · ${mac.uppercase()}"
+            CommandType.WOL -> "Wake-on-LAN · ${mac.uppercase()}" + if (waitsForBoot) " · $host" else ""
             CommandType.SSH -> "SSH · $user@$host" + if (sshPort != 22) ":$sshPort" else ""
         }
 
@@ -67,9 +88,27 @@ data class Command(
         put("script", script)
         put("sudoWithPassword", sudoWithPassword)
         put("sudoPassword", sudoPassword)
+        put("waitForShutdown", waitForShutdown)
+        put("waitForBoot", waitForBoot)
+        put("shutdownTimeoutSec", shutdownTimeoutSec)
+        put("shutdownMisses", shutdownMisses)
+        put("bootTimeoutSec", bootTimeoutSec)
+        put("wolResendIntervalSec", wolResendIntervalSec)
+        put("wolResendWindowSec", wolResendWindowSec)
     }
 
     companion object {
+        const val DEFAULT_SHUTDOWN_TIMEOUT = 180
+        const val DEFAULT_SHUTDOWN_MISSES = 5
+        const val DEFAULT_BOOT_TIMEOUT = 240
+        const val DEFAULT_WOL_RESEND_INTERVAL = 10
+        const val DEFAULT_WOL_RESEND_WINDOW = 60
+
+        private val POWEROFF_REGEX = Regex("\\b(poweroff|halt)\\b|\\bshutdown\\b(?!.*\\s-r\\b)")
+
+        /** Похожа ли команда на выключение (миграция старых команд, у которых ещё нет флага). */
+        fun looksLikePoweroff(script: String) = POWEROFF_REGEX.containsMatchIn(script)
+
         fun fromJson(o: JSONObject) = Command(
             id = o.optString("id").ifEmpty { UUID.randomUUID().toString() },
             name = o.optString("name"),
@@ -86,6 +125,15 @@ data class Command(
             script = o.optString("script"),
             sudoWithPassword = o.optBoolean("sudoWithPassword", false),
             sudoPassword = o.optString("sudoPassword"),
+            // старые команды выключения (до появления флага) получают его автоматически
+            waitForShutdown = if (o.has("waitForShutdown")) o.optBoolean("waitForShutdown")
+            else o.optString("type") == CommandType.SSH.name && looksLikePoweroff(o.optString("script")),
+            waitForBoot = o.optBoolean("waitForBoot", true),
+            shutdownTimeoutSec = o.optInt("shutdownTimeoutSec", DEFAULT_SHUTDOWN_TIMEOUT),
+            shutdownMisses = o.optInt("shutdownMisses", DEFAULT_SHUTDOWN_MISSES),
+            bootTimeoutSec = o.optInt("bootTimeoutSec", DEFAULT_BOOT_TIMEOUT),
+            wolResendIntervalSec = o.optInt("wolResendIntervalSec", DEFAULT_WOL_RESEND_INTERVAL),
+            wolResendWindowSec = o.optInt("wolResendWindowSec", DEFAULT_WOL_RESEND_WINDOW),
         )
     }
 }

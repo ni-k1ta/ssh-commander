@@ -4,12 +4,14 @@ import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.KeyPair
+import com.jcraft.jsch.Session
 import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
 import com.sshcommander.app.data.AuthType
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.RunResult
 import com.sshcommander.app.data.SshKey
+import com.sshcommander.app.power.SendOutcome
 import java.io.ByteArrayOutputStream
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -19,6 +21,78 @@ import java.net.UnknownHostException
 object SshRunner {
     private const val WAIT_MS = 60_000L
     private val SUDO_REGEX = Regex("(^|[\\s;&|(])sudo(?=\\s)")
+
+    /**
+     * Фаза 1 выключения: подключиться, отправить команду и не ждать её завершения дольше [graceMs].
+     *  - ошибка подключения/аутентификации → исключение (это настоящая ошибка, её покажут);
+     *  - ненулевой код выхода в течение [graceMs] (например, sudo требует пароль) → Error;
+     *  - код 0, обрыв соединения или «ещё выполняется» после отправки → Sent:
+     *    sshd на выключаемом сервере рвёт соединение — это успех, а не ошибка.
+     */
+    fun sendAndDetach(cmd: Command, key: SshKey?, graceMs: Long = 2_000): SendOutcome {
+        val session = connect(cmd, key)
+        try {
+            val useSudoPw = cmd.sudoWithPassword && cmd.sudoPassword.isNotEmpty()
+            val script = if (useSudoPw) cmd.script.replace(SUDO_REGEX, "$1sudo -S -p ''") else cmd.script
+            val channel = session.openChannel("exec") as ChannelExec
+            channel.setCommand(script)
+            val stdin = channel.outputStream
+            val stdout = channel.inputStream
+            val stderr = channel.errStream
+            channel.connect(10_000)
+            // с этого момента команда отправлена: любой обрыв дальше — ожидаемое поведение выключения
+            val out = ByteArrayOutputStream()
+            try {
+                if (useSudoPw) {
+                    stdin.write((cmd.sudoPassword + "\n").toByteArray())
+                    stdin.flush()
+                }
+                stdin.close()
+                val buf = ByteArray(4096)
+                val deadline = System.currentTimeMillis() + graceMs
+                while (System.currentTimeMillis() < deadline) {
+                    while (stdout.available() > 0) { val n = stdout.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                    while (stderr.available() > 0) { val n = stderr.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                    if (channel.isClosed || !session.isConnected) break
+                    Thread.sleep(50)
+                }
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                return SendOutcome.Sent("соединение разорвано сервером")
+            }
+            val output = out.toString(Charsets.UTF_8.name()).trim().takeLast(2000)
+            return when {
+                !channel.isClosed && session.isConnected -> SendOutcome.Sent("команда отправлена")
+                !session.isConnected -> SendOutcome.Sent("соединение разорвано сервером")
+                channel.exitStatus == 0 -> SendOutcome.Sent("команда принята")
+                channel.exitStatus == -1 -> SendOutcome.Sent("соединение закрыто сервером")
+                else -> SendOutcome.Error("код выхода ${channel.exitStatus}" + suffix(output) + sudoHint(output))
+            }
+        } finally {
+            runCatching { session.disconnect() }
+        }
+    }
+
+    private fun connect(cmd: Command, key: SshKey?): Session {
+        val jsch = JSch()
+        if (cmd.authType == AuthType.KEY) {
+            requireNotNull(key) { "SSH-ключ не создан. Откройте экран «SSH-ключ» в приложении." }
+            jsch.addIdentity("ssh-commander", key.privateKey.toByteArray(), key.publicKey.toByteArray(), null)
+        }
+        val session = jsch.getSession(cmd.user, cmd.host, cmd.sshPort)
+        session.setConfig("StrictHostKeyChecking", "no")
+        if (cmd.authType == AuthType.PASSWORD) {
+            session.setPassword(cmd.password)
+            session.userInfo = PasswordInfo(cmd.password)
+            session.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+        } else {
+            session.setConfig("PreferredAuthentications", "publickey")
+        }
+        session.timeout = 15_000
+        session.connect(10_000)
+        return session
+    }
 
     fun run(cmd: Command, key: SshKey?): RunResult {
         val jsch = JSch()

@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,19 +41,27 @@ import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.RunResult
 import com.sshcommander.app.exec.AppScope
 import com.sshcommander.app.exec.Executor
+import com.sshcommander.app.power.PowerJobs
 import com.sshcommander.app.ui.AppTheme
+import com.sshcommander.app.ui.PowerStatusCard
+import com.sshcommander.app.ui.rememberPowerEntries
+import com.sshcommander.app.ui.rememberPowerStarter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Прозрачное окно поверх рабочего стола.
- *  - из виджета: показывает меню всех команд;
- *  - из ярлыка (EXTRA_ID): сразу выполняет одну команду и показывает результат.
+ *  - из виджета-меню: показывает меню всех команд;
+ *  - из ярлыка / виджета команды (EXTRA_ID): выполняет одну команду и показывает ход и результат.
+ * Выключение/включение с ожиданием идут через PowerService: окно можно закрыть,
+ * прогресс останется в уведомлении и на виджете.
  */
 class QuickMenuActivity : ComponentActivity() {
 
     private var running by mutableStateOf<String?>(null)
     private var result by mutableStateOf<Pair<String, RunResult>?>(null)
+    /** Действия с ожиданием, запущенные/открытые в этом окне — их статус показываем. */
+    private var watched by mutableStateOf(mapOf<String, Long>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +71,17 @@ class QuickMenuActivity : ComponentActivity() {
 
         setContent {
             AppTheme {
+                val entries = rememberPowerEntries()
+                val startPower = rememberPowerStarter()
+
+                fun run(c: Command) {
+                    if (PowerJobs.isRunning(c.id)) { watch(c.id); return } // уже идёт — просто показываем
+                    if (c.powerAction != null) {
+                        watch(c.id)
+                        if (!startPower(c)) Toast.makeText(this, "Не удалось запустить", Toast.LENGTH_SHORT).show()
+                    } else runPlain(c)
+                }
+
                 LaunchedEffect(Unit) {
                     if (autoRunId != null) {
                         val c = commands.firstOrNull()
@@ -73,11 +91,23 @@ class QuickMenuActivity : ComponentActivity() {
                         }
                     }
                 }
+                // запущенное отсюда действие успешно завершилось — закрываем окно, как раньше
+                // старый результат (до нового запуска) не показываем
+                val watchedEntries = watched.mapNotNull { (id, since) -> entries[id]?.takeIf { it.active || it.startedAt >= since } }
+                LaunchedEffect(watchedEntries.map { it.active to it.ok }) {
+                    if (watchedEntries.isNotEmpty() && watchedEntries.all { !it.active && it.ok == true }) {
+                        delay(2000)
+                        if (!isFinishing) finish()
+                    }
+                }
                 QuickMenu(
                     commands = commands,
                     running = running,
                     result = result,
+                    power = watchedEntries,
+                    activeIds = entries.values.filter { it.active }.map { it.commandId }.toSet(),
                     onRun = ::run,
+                    onCancel = { PowerJobs.cancel(it) },
                     onOpenApp = {
                         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         finish()
@@ -88,7 +118,12 @@ class QuickMenuActivity : ComponentActivity() {
         }
     }
 
-    private fun run(c: Command) {
+    private fun watch(id: String) {
+        if (id !in watched) watched = watched + (id to System.currentTimeMillis() - 500)
+    }
+
+    /** Обычные команды — прежнее поведение. */
+    private fun runPlain(c: Command) {
         if (running != null) return
         running = c.id
         result = null
@@ -115,7 +150,10 @@ private fun QuickMenu(
     commands: List<Command>,
     running: String?,
     result: Pair<String, RunResult>?,
+    power: List<PowerJobs.Entry>,
+    activeIds: Set<String>,
     onRun: (Command) -> Unit,
+    onCancel: (String) -> Unit,
     onOpenApp: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -134,10 +172,11 @@ private fun QuickMenu(
                     )
                 }
                 commands.forEach { c ->
+                    val busy = running == c.id || c.id in activeIds
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = running == null) { onRun(c) }
+                            .clickable(enabled = running == null && !busy) { onRun(c) }
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -156,8 +195,16 @@ private fun QuickMenu(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (running == c.id) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
                     }
+                }
+                power.forEach { e ->
+                    PowerStatusCard(
+                        e,
+                        title = e.name,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        onCancel = { onCancel(e.commandId) },
+                    )
                 }
                 result?.let { (name, r) ->
                     Surface(
@@ -173,6 +220,14 @@ private fun QuickMenu(
                             modifier = Modifier.padding(12.dp),
                         )
                     }
+                }
+                if (power.any { it.active }) {
+                    Text(
+                        "Окно можно закрыть — ход выполнения останется в уведомлении и на виджете.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onOpenApp) { Text("Настроить") }
