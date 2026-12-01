@@ -12,6 +12,7 @@ Android app for controlling a home server: power it on with Wake-on-LAN and run 
 - **SSH commands** — arbitrary commands (shutdown, reboot, suspend, custom scripts); password or key-based authentication, optional `sudo` password passthrough via `sudo -S`.
 - **Verified shutdown** — a command flagged *Wait for host shutdown* reports the real outcome instead of "sent" or a timeout (see below).
 - **Home screen widget** — either bound to a single command (tap to run, live status and a cancel button on the widget) or a quick menu with all commands.
+- **Server details reuse** — IP, SSH port, user, login method, MAC and broadcast address are taken from commands you already saved: a new command is pre-filled when there is one server, and the editor offers chips to fill in any known server.
 - **Notifications** — progress and the final result of power actions (Android 13+ asks for permission once).
 - **App shortcuts** — the first four commands are available from the launcher icon; any command can be pinned as a separate home screen shortcut.
 - **Built-in key generation** — create an SSH key pair on the device and copy the public key.

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
+import com.sshcommander.app.data.ServerInfo
 import com.sshcommander.app.ui.AppTheme
 import com.sshcommander.app.ui.EditScreen
 import com.sshcommander.app.ui.KeyScreen
@@ -46,7 +47,10 @@ private fun App() {
     when (val s = screen) {
         Screen.List -> ListScreen(
             commands = commands,
-            onAdd = { template -> screen = Screen.Edit(template ?: Command(), isNew = true) },
+            onAdd = { template ->
+                // данные сервера (IP, пользователь, MAC…) из уже сохранённых команд
+                screen = Screen.Edit(ServerInfo.prefill(template ?: Command(), commands), isNew = true)
+            },
             onEdit = { screen = Screen.Edit(it, isNew = false) },
             onKey = { screen = Screen.Key() },
             onMove = { from, to ->
@@ -58,6 +62,7 @@ private fun App() {
             EditScreen(
                 initial = s.command,
                 isNew = s.isNew,
+                servers = ServerInfo.collect(commands.filter { it.id != s.command.id }),
                 onSave = { c ->
                     save(if (commands.any { it.id == c.id }) commands.map { if (it.id == c.id) c else it } else commands + c)
                     screen = Screen.List

@@ -92,6 +92,7 @@ import com.sshcommander.app.data.CommandIcon
 import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.CommandType
 import com.sshcommander.app.data.RunResult
+import com.sshcommander.app.data.ServerInfo
 import com.sshcommander.app.exec.Executor
 import com.sshcommander.app.exec.SshRunner
 import com.sshcommander.app.exec.WakeOnLan
@@ -373,6 +374,7 @@ private fun validate(d: Command): String? = when {
 fun EditScreen(
     initial: Command,
     isNew: Boolean,
+    servers: List<ServerInfo>,
     onSave: (Command) -> Unit,
     onDelete: () -> Unit,
     onOpenKey: (Command) -> Unit,
@@ -414,6 +416,13 @@ fun EditScreen(
             OutlinedTextField(
                 d.name, { d = d.copy(name = it) },
                 label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+
+            ServerSuggestions(
+                servers = servers,
+                draft = d,
+                prefilled = isNew && servers.any { it.matches(initial) },
+                onApply = { d = it.applyTo(d) },
             )
 
             Text("Иконка", style = MaterialTheme.typography.labelLarge)
@@ -502,6 +511,8 @@ fun EditScreen(
 @Composable
 private fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "Порт") {
     var text by remember { mutableStateOf(value.toString()) }
+    // значение поменяли снаружи (например, подставили данные сервера) — обновляем текст
+    if ((text.toIntOrNull() ?: 0) != value) text = value.toString()
     OutlinedTextField(
         text,
         { t ->
@@ -571,6 +582,21 @@ private fun WolFields(d: Command, onChange: (Command) -> Unit) {
                 "«Включён» — только когда открылся порт SSH."
         )
     }
+}
+
+/** Подсказки «данные сервера» из других команд: чип подставляет IP, порт, пользователя, MAC и т. д. */
+@Composable
+private fun ServerSuggestions(servers: List<ServerInfo>, draft: Command, prefilled: Boolean, onApply: (ServerInfo) -> Unit) {
+    val others = servers.filter { !it.matches(draft) }
+    if (others.isEmpty()) {
+        if (prefilled) Hint("Данные сервера подставлены из сохранённых команд — проверьте их ниже.")
+        return
+    }
+    Text("Данные сервера", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        others.forEach { s -> AssistChip(onClick = { onApply(s) }, label = { Text(s.label) }) }
+    }
+    Hint("Подставить адрес, порт, пользователя, способ входа и MAC из уже сохранённых команд.")
 }
 
 @Composable
