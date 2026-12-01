@@ -59,6 +59,8 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -94,6 +96,8 @@ import com.sshcommander.app.data.CommandIcon
 import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.CommandType
 import com.sshcommander.app.data.RunResult
+import com.sshcommander.app.data.AppSettings
+import com.sshcommander.app.data.StatusMode
 import com.sshcommander.app.data.Backup
 import com.sshcommander.app.data.HostStatus
 import com.sshcommander.app.data.KnownHosts
@@ -118,22 +122,23 @@ fun ListScreen(
     onKey: () -> Unit,
     onMove: (Int, Int) -> Unit,
     onImport: (Backup.Content) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(setOf<String>()) }
     var result by remember { mutableStateOf<Pair<String, RunResult>?>(null) }
-    var confirm by remember { mutableStateOf<Command?>(null) }
     var topMenu by remember { mutableStateOf(false) }
     var backup by remember { mutableStateOf<BackupAction?>(null) }
     val entries = rememberPowerEntries()
     val startPower = rememberPowerStarter()
     val statuses by HostStatus.flow.collectAsState()
+    val statusMode = remember { AppSettings.statusMode(ctx) }
 
     // пока список на экране — проверяем, в сети ли серверы (раз в 15 с)
     val hosts = commands.mapNotNull { c -> c.statusHost?.let { it to c.sshPort } }
         .distinctBy { it.first.lowercase() }
-    LaunchedEffect(hosts) {
+    if (statusMode.inApp) LaunchedEffect(hosts) {
         HostStatus.load(ctx)
         while (true) {
             hosts.forEach { (h, port) ->
@@ -154,9 +159,9 @@ fun ListScreen(
         prevActive = nowActive
     }
 
-    fun run(c: Command, confirmed: Boolean = false) {
+    // в приложении команду выбирают осознанно — подтверждение не спрашиваем (оно для запуска в одно касание)
+    fun run(c: Command) {
         if (c.id in running || entries[c.id]?.active == true) return
-        if (c.confirmRun && !confirmed) { confirm = c; return }
         if (c.powerAction != null) {
             if (!startPower(c)) result = c.name to RunResult(false, "Не удалось запустить фоновое выполнение")
             return
@@ -187,6 +192,10 @@ fun ListScreen(
                                 text = { Text("Импорт из файла") },
                                 onClick = { topMenu = false; backup = BackupAction.IMPORT },
                             )
+                            DropdownMenuItem(
+                                text = { Text("Настройки") },
+                                onClick = { topMenu = false; onSettings() },
+                            )
                         }
                     }
                 },
@@ -214,7 +223,7 @@ fun ListScreen(
                     c = c,
                     isRunning = c.id in running || entries[c.id]?.active == true,
                     power = entries[c.id]?.takeIf { c.powerAction != null },
-                    hostState = c.statusHost?.let { statuses[it.lowercase()] },
+                    hostState = if (statusMode.show) c.statusHost?.let { statuses[it.lowercase()] } else null,
                     onRun = { run(c) },
                     onClick = { onEdit(c) },
                     onUp = if (i > 0) ({ onMove(i, i - 1) }) else null,
@@ -226,7 +235,6 @@ fun ListScreen(
     }
 
     result?.let { (name, r) -> ResultDialog(name, r) { result = null } }
-    confirm?.let { c -> ConfirmRunDialog(c, onConfirm = { confirm = null; run(c, confirmed = true) }, onDismiss = { confirm = null }) }
     backup?.let { a -> BackupFlow(a, commands, onImport = onImport, onDone = { backup = null }) }
 }
 
@@ -510,8 +518,13 @@ fun EditScreen(
                 )
             }
 
-            CheckRow("Спрашивать подтверждение перед запуском", d.confirmRun) { d = d.copy(confirmRun = it) }
-            Hint("Защита от случайного нажатия: с рабочего стола, из меню виджета, шторки и списка команд.")
+            CheckRow("Подтверждение при запуске в одно касание", d.confirmRun) { d = d.copy(confirmRun = it) }
+            Hint(
+                if (AppSettings.confirmEnabled(ctx))
+                    "Защита от случайного нажатия: виджет этой команды, ярлык на рабочем столе, переключатель и плитка в шторке. " +
+                        "В меню виджета и в приложении не спрашивается."
+                else "Подтверждения сейчас отключены для всех команд в настройках приложения."
+            )
 
             if (error != null) {
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -1023,5 +1036,71 @@ private fun KnownHostsSection() {
             },
             dismissButton = { TextButton(onClick = { forget = null }) { Text("Отмена") } },
         )
+    }
+}
+
+// ───────────────────────────── Настройки ─────────────────────────────
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var status by remember { mutableStateOf(AppSettings.statusMode(ctx)) }
+    var confirm by remember { mutableStateOf(AppSettings.confirmEnabled(ctx)) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Настройки") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+            )
+        },
+    ) { pad ->
+        Column(
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Проверять, в сети ли сервер", style = MaterialTheme.typography.titleMedium)
+                Hint(
+                    "Индикатор «в сети / выключен»: ping (или порт SSH). В приложении — раз в 15 с, пока открыт список команд. " +
+                        "Ожидание результата у самих команд выключения/включения от этой настройки не зависит."
+                )
+                StatusMode.entries.forEach { mode ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { status = mode; AppSettings.setStatusMode(ctx, mode) }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        RadioButton(selected = status == mode, onClick = null, modifier = Modifier.padding(end = 12.dp, top = 2.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(mode.title, style = MaterialTheme.typography.bodyLarge)
+                            Hint(mode.description)
+                        }
+                    }
+                }
+            }
+            SettingSwitch(
+                title = "Подтверждение перед запуском",
+                text = "Общий выключатель. Когда включён, команды с отмеченным «Подтверждение при запуске в одно касание» " +
+                    "спрашивают «Выполнить?» при запуске с виджета команды, ярлыка, переключателя или плитки. " +
+                    "В меню виджета и в приложении подтверждение не спрашивается никогда.",
+                checked = confirm,
+                onChange = { confirm = it; AppSettings.setConfirmEnabled(ctx, it) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitch(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) },
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Hint(text)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

@@ -18,6 +18,7 @@ import com.sshcommander.app.CommandsWidget
 import com.sshcommander.app.QuickMenuActivity
 import com.sshcommander.app.R
 import com.sshcommander.app.Shortcuts
+import com.sshcommander.app.data.AppSettings
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.HostState
@@ -133,7 +134,7 @@ object Widgets {
                 views.setOnClickPendingIntent(R.id.widget_cancel, PowerService.cancelIntent(ctx, cmd.id))
                 views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
             }
-            cmd.confirmRun -> {
+            AppSettings.needsConfirm(ctx, cmd) -> {
                 // с подтверждением: окно спросит «Выполнить?»
                 views.setViewVisibility(R.id.widget_cancel, View.GONE)
                 views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
@@ -153,7 +154,8 @@ object Widgets {
 
     private fun renderToggle(ctx: Context, views: RemoteViews, widgetId: Int, host: String, commands: List<Command>) {
         val toggle = ServerToggle.find(commands, host)
-        val status = HostStatus.get(ctx, host)
+        // проверка статуса отключена — состояние не показываем
+        val status = if (AppSettings.statusMode(ctx).show) HostStatus.get(ctx, host) else null
         val entries = PowerJobs.entries.value
         val active = listOfNotNull(toggle?.wake, toggle?.shutdown).mapNotNull { entries[it.id] }.firstOrNull { it.active }
         val state = status?.state ?: HostState.UNKNOWN
@@ -215,7 +217,7 @@ object Widgets {
 
     fun syncStatusWork(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        if (toggleHosts(ctx).isEmpty()) {
+        if (!AppSettings.statusMode(ctx).outsideApp || toggleHosts(ctx).isEmpty()) {
             wm.cancelUniqueWork(WORK)
             return
         }
@@ -229,6 +231,7 @@ object Widgets {
 class StatusWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        if (!AppSettings.statusMode(ctx).outsideApp) return Result.success()
         val commands = CommandStore.load(ctx)
         for (host in Widgets.toggleHosts(ctx)) {
             val t = ServerToggle.find(commands, host) ?: continue

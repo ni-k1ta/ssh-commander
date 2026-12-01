@@ -9,6 +9,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.sshcommander.app.QuickMenuActivity
 import com.sshcommander.app.R
+import com.sshcommander.app.data.AppSettings
 import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.HostState
 import com.sshcommander.app.data.HostStatus
@@ -34,6 +35,7 @@ class ServerTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         render()
+        if (!AppSettings.statusMode(this).outsideApp) return
         val t = toggle() ?: return
         val info = HostStatus.get(this, t.host)
         // шторку открыли — обновим статус, если он старше минуты
@@ -55,7 +57,7 @@ class ServerTileService : TileService() {
     private fun render() {
         val tile = qsTile ?: return
         val t = toggle()
-        val state = t?.let { HostStatus.get(this, it.host)?.state }
+        val state = if (AppSettings.statusMode(this).show) t?.let { HostStatus.get(this, it.host)?.state } else null
         tile.label = "Сервер"
         tile.icon = Icon.createWithResource(this, if (state == HostState.OFFLINE) R.drawable.ic_wake else R.drawable.ic_power)
         tile.state = when (state) {

@@ -11,8 +11,8 @@ Android app for controlling a home server: power it on with Wake-on-LAN, shut it
 **Power control with confirmation**
 - **Wake-on-LAN** — sends a magic packet and waits until the server is really up: first it answers ping, then the SSH port opens.
 - **Verified shutdown and reboot** — instead of "sent" or a timeout, you get *Powered off*, *Rebooted* or a clear failure, for example when the server hung during shutdown (see below).
-- **Server status** — *online / off* indicator in the app, on widgets and in the Quick Settings tile.
-- **Confirmation before running** (per command; on by default for shutdown) — protects against an accidental tap on a home-screen widget.
+- **Server status** — *online / off* indicator in the app, on widgets and in the Quick Settings tile. Mode in *Settings*: always / app only / off.
+- **Confirmation for one-tap launches** (per command; on by default for shutdown) — asked only from a single-command widget, a pinned shortcut, the toggle and the tile, never from the widget menu or the app. A master switch in *Settings* turns it off entirely.
 
 **Launch points**
 - **Home screen widgets**, three kinds:
@@ -67,7 +67,7 @@ Reachability is checked with the system `ping` binary (`ping -c 1 -W 1`) rather 
 
 `ping` works without root on Android and has distinct exit codes: 0 — reply, 1 — no reply, other — error. Errors are not counted as "host down", so losing Wi-Fi never turns into a false "powered off".
 
-**Server status** (online / off) is checked:
+**Server status** (online / off) has three modes in *Settings*: **Always** (default), **App only** (no background or widget checks; widgets and the tile show the last status the app saw, with its time) and **Off**. In *Always* mode it is checked:
 - every 15 s while the app is open;
 - when you tap a toggle widget or open the shade with the tile;
 - in the background for toggle widgets, about every 15 minutes (the minimum Android allows).

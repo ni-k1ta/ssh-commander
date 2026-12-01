@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.sshcommander.app.data.AppSettings
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.data.HostState
@@ -98,6 +100,7 @@ class QuickMenuActivity : ComponentActivity() {
                 val entries = rememberPowerEntries()
                 val statuses by HostStatus.flow.collectAsState()
                 val startPower = rememberPowerStarter()
+                val statusMode = remember { AppSettings.statusMode(this@QuickMenuActivity) }
 
                 fun start(c: Command) {
                     if (PowerJobs.isRunning(c.id)) { watch(c.id); return } // уже идёт — просто показываем
@@ -107,16 +110,17 @@ class QuickMenuActivity : ComponentActivity() {
                     } else runPlain(c)
                 }
 
-                fun request(c: Command) {
+                /** [oneTap] — запуск в одно касание (ярлык, виджет команды, переключатель): только тут подтверждение. */
+                fun request(c: Command, oneTap: Boolean) {
                     if (PowerJobs.isRunning(c.id)) { watch(c.id); return }
-                    if (c.confirmRun) confirm = c else start(c)
+                    if (oneTap && AppSettings.needsConfirm(this, c)) confirm = c else start(c)
                 }
 
                 LaunchedEffect(Unit) {
                     when {
                         autoRunId != null -> {
                             val c = commands.firstOrNull()
-                            if (c != null) request(c) else {
+                            if (c != null) request(c, oneTap = true) else {
                                 Toast.makeText(this@QuickMenuActivity, "Команда не найдена", Toast.LENGTH_SHORT).show()
                                 finish()
                             }
@@ -129,10 +133,12 @@ class QuickMenuActivity : ComponentActivity() {
                             // уже что-то выполняется — показываем ход, ничего не запускаем
                             val running = commands.firstOrNull { PowerJobs.isRunning(it.id) }
                             if (running != null) { watch(running.id); return@LaunchedEffect }
+                            // проверка с рабочего стола отключена — пользователь выберет действие сам
+                            if (!statusMode.outsideApp) return@LaunchedEffect
                             checking = true
                             val state = HostStatus.refresh(this@QuickMenuActivity, toggle.host, toggle.port)
                             checking = false
-                            toggle.actionFor(state)?.let(::request)
+                            toggle.actionFor(state)?.let { request(it, oneTap = true) }
                         }
                     }
                 }
@@ -148,15 +154,20 @@ class QuickMenuActivity : ComponentActivity() {
                     title = if (toggle != null) "Сервер ${toggle.label}" else "Сервер",
                     header = if (toggle != null) ({
                         if (checking) Text("Проверяем, в сети ли сервер…", style = MaterialTheme.typography.bodyMedium)
-                        else HostStateText(statuses[toggle.host.lowercase()], long = true)
+                        else if (statusMode.outsideApp) HostStateText(statuses[toggle.host.lowercase()], long = true)
+                        else if (statusMode.show) Column {
+                            HostStateText(statuses[toggle.host.lowercase()], long = true)
+                            Text("Последняя проверка из приложения. Выберите действие.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        else Text("Проверка статуса отключена в настройках — выберите действие.", style = MaterialTheme.typography.bodyMedium)
                     }) else null,
                     commands = commands,
-                    statuses = statuses,
+                    statuses = if (statusMode.show) statuses else emptyMap(),
                     running = running,
                     result = result,
                     power = watchedEntries,
                     activeIds = entries.values.filter { it.active }.map { it.commandId }.toSet(),
-                    onRun = ::request,
+                    onRun = { request(it, oneTap = false) }, // выбор из списка — осознанный, без подтверждения
                     onCancel = { PowerJobs.cancel(it) },
                     onOpenApp = {
                         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

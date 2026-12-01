@@ -21,6 +21,7 @@ import com.sshcommander.app.ui.AppTheme
 import com.sshcommander.app.ui.EditScreen
 import com.sshcommander.app.ui.KeyScreen
 import com.sshcommander.app.ui.ListScreen
+import com.sshcommander.app.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +35,7 @@ private sealed interface Screen {
     data object List : Screen
     data class Edit(val command: Command, val isNew: Boolean) : Screen
     data class Key(val back: Screen = List) : Screen
+    data object Settings : Screen
 }
 
 @Composable
@@ -59,6 +61,7 @@ private fun App() {
             onMove = { from, to ->
                 if (to in commands.indices) save(commands.toMutableList().apply { add(to, removeAt(from)) })
             },
+            onSettings = { screen = Screen.Settings },
             onImport = { content ->
                 content.key?.let { CommandStore.saveKey(ctx, it) }
                 save(Backup.merge(commands, content.commands))
@@ -93,6 +96,10 @@ private fun App() {
         is Screen.Key -> {
             BackHandler { screen = s.back }
             KeyScreen(onBack = { screen = s.back })
+        }
+        Screen.Settings -> {
+            BackHandler { screen = Screen.List }
+            SettingsScreen(onBack = { screen = Screen.List })
         }
     }
 }
