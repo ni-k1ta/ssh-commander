@@ -24,16 +24,16 @@ Android app for controlling a home server: power it on with Wake-on-LAN, shut it
 - **Notifications** — progress with a *Cancel* button and the final result.
 
 **Easy setup**
+- **Servers** (⋮ → *Servers*) — the address, SSH login, sudo password, MAC and broadcast are set once per server. A command only picks its server and keeps its own part: the script, what to wait for and the timeouts. Changing a server updates all its commands; deleting it deletes its commands too (after a warning).
 - **Network scan** (🔍 next to the address field) — finds SSH servers in the local network and shows their name and SSH banner.
 - **MAC and broadcast from the server** — one button reads them over SSH (`ip addr` / `ip link`) instead of typing them by hand.
 - **Input helpers** — colons in MAC and dots in IP addresses are inserted automatically; pasting a MAC in any format works.
-- **Server details reuse** — IP, port, user, login method, MAC and broadcast are taken from commands you already saved.
-- **Switch to key login in one tap** — like `ssh-copy-id`: the app logs in with the password once, installs its key, checks key login and moves all commands of that server to the key.
+- **Switch to key login in one tap** — like `ssh-copy-id`: the app logs in with the password once, installs its key, checks key login and switches the server (and all its commands) to the key.
 
 **Security and data**
 - **Encryption at rest** — passwords and the private key are encrypted with a key from Android Keystore.
 - **Host key verification (TOFU)** — the server key is remembered on first connection and checked afterwards, like `known_hosts`.
-- **Export / import** of commands and the key to a file, optionally encrypted with a password (PBKDF2 + AES-GCM).
+- **Export / import** of servers, commands and the key to a file, optionally encrypted with a password (PBKDF2 + AES-GCM).
 
 ## Power actions
 
@@ -59,7 +59,7 @@ Progress (seconds elapsed, consecutive unanswered checks, packets sent) is shown
 2. Wait for a ping reply, then for the SSH port to open. Only then the result is *"Powered on"*.
 3. Timeout (default 240 s) → *"Did not power on in N s"*.
 
-All parameters are set per command in the editor: IP, MAC, broadcast, ports, timeouts, number of checks and resend interval.
+IP, MAC, broadcast and ports are set in the server; timeouts, number of checks and resend interval — per command in its editor.
 
 Reachability is checked with the system `ping` binary (`ping -c 1 -W 1`) rather than `InetAddress.isReachable()`:
 - without root, `isReachable` often silently falls back to a TCP connection to port 7;
@@ -82,7 +82,7 @@ Download `SSHCommander.apk` from the [latest release](https://github.com/ni-k1ta
 adb install -r SSHCommander.apk
 ```
 
-Requires Android 8.0 (API 26) or newer. Upgrading keeps your commands. Existing shutdown commands get *Wait for: shutdown* and confirmation automatically; other commands behave as before.
+Requires Android 8.0 (API 26) or newer. Upgrading keeps your commands. When upgrading to 3.0, servers are created from the details stored in existing commands (commands with the same IP and user share one server). Existing shutdown commands get *Wait for: shutdown* and confirmation automatically; other commands behave as before.
 
 ## Server setup
 

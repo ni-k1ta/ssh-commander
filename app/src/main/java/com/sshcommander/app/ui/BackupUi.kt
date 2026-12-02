@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sshcommander.app.data.Backup
 import com.sshcommander.app.data.Command
+import com.sshcommander.app.data.Server
 import com.sshcommander.app.data.CommandStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,17 +43,18 @@ enum class BackupAction { EXPORT, IMPORT }
 fun BackupFlow(
     action: BackupAction,
     commands: List<Command>,
+    servers: List<Server>,
     onImport: (Backup.Content) -> Unit,
     onDone: () -> Unit,
 ) {
     when (action) {
-        BackupAction.EXPORT -> ExportFlow(commands, onDone)
+        BackupAction.EXPORT -> ExportFlow(commands, servers, onDone)
         BackupAction.IMPORT -> ImportFlow(commands, onImport, onDone)
     }
 }
 
 @Composable
-private fun ExportFlow(commands: List<Command>, onDone: () -> Unit) {
+private fun ExportFlow(commands: List<Command>, servers: List<Server>, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -61,11 +63,11 @@ private fun ExportFlow(commands: List<Command>, onDone: () -> Unit) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val text = Backup.export(Backup.Content(commands, CommandStore.loadKey(ctx)), password.ifEmpty { null })
+                    val text = Backup.export(Backup.Content(commands, CommandStore.loadKey(ctx), servers), password.ifEmpty { null })
                     ctx.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                 }.isSuccess
             }
-            Toast.makeText(ctx, if (ok) "Сохранено: команд ${commands.size}" else "Не удалось сохранить файл", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, if (ok) "Сохранено: серверов ${servers.size}, команд ${commands.size}" else "Не удалось сохранить файл", Toast.LENGTH_LONG).show()
             onDone()
         }
     }
@@ -162,6 +164,7 @@ private fun ImportFlow(current: List<Command>, onImport: (Backup.Content) -> Uni
             title = { Text("Импортировать?") },
             text = {
                 Text(
+                    (if (c.servers.isNotEmpty()) "Серверов в файле: ${c.servers.size}.\n" else "") +
                     "Команд в файле: ${c.commands.size} (новых ${c.commands.size - updated}, заменят существующие: $updated)." +
                         if (c.key != null) "\n\nВ файле есть SSH-ключ — он заменит текущий ключ приложения." else ""
                 )

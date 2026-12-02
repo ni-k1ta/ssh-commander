@@ -26,6 +26,8 @@ data class Command(
     val name: String = "",
     val type: CommandType = CommandType.SSH,
     val icon: CommandIcon = CommandIcon.TERMINAL,
+    /** Сервер ([Server]); поля подключения ниже — его копия. */
+    val serverId: String = "",
     // Wake-on-LAN
     val mac: String = "",
     val broadcast: String = "255.255.255.255",
@@ -87,6 +89,7 @@ data class Command(
         put("name", name)
         put("type", type.name)
         put("icon", icon.name)
+        put("serverId", serverId)
         put("mac", mac)
         put("broadcast", broadcast)
         put("wolPort", wolPort)
@@ -145,6 +148,7 @@ data class Command(
                 name = o.optString("name"),
                 type = parseEnum(o.optString("type"), CommandType.SSH),
                 icon = parseEnum(o.optString("icon"), CommandIcon.TERMINAL),
+                serverId = o.optString("serverId"),
                 mac = o.optString("mac"),
                 broadcast = o.optString("broadcast", "255.255.255.255"),
                 wolPort = o.optInt("wolPort", 9),

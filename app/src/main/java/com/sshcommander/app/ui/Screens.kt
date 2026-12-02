@@ -82,8 +82,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,8 +99,7 @@ import com.sshcommander.app.data.Backup
 import com.sshcommander.app.data.HostStatus
 import com.sshcommander.app.data.KnownHosts
 import com.sshcommander.app.data.WaitMode
-import com.sshcommander.app.net.ServerNetParser
-import com.sshcommander.app.data.ServerInfo
+import com.sshcommander.app.data.Server
 import com.sshcommander.app.exec.Executor
 import com.sshcommander.app.exec.SshRunner
 import com.sshcommander.app.exec.WakeOnLan
@@ -116,12 +113,14 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ListScreen(
     commands: List<Command>,
+    servers: List<Server>,
     onAdd: (Command?) -> Unit,
     onEdit: (Command) -> Unit,
     onKey: () -> Unit,
     onMove: (Int, Int) -> Unit,
     onImport: (Backup.Content) -> Unit,
     onSettings: () -> Unit,
+    onServers: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -183,6 +182,10 @@ fun ListScreen(
                         IconButton(onClick = { topMenu = true }) { Icon(Icons.Default.MoreVert, "Ещё") }
                         DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
                             DropdownMenuItem(
+                                text = { Text("Серверы") },
+                                onClick = { topMenu = false; onServers() },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Экспорт в файл") },
                                 enabled = commands.isNotEmpty(),
                                 onClick = { topMenu = false; backup = BackupAction.EXPORT },
@@ -234,7 +237,7 @@ fun ListScreen(
     }
 
     result?.let { (name, r) -> ResultDialog(name, r) { result = null } }
-    backup?.let { a -> BackupFlow(a, commands, onImport = onImport, onDone = { backup = null }) }
+    backup?.let { a -> BackupFlow(a, commands, servers, onImport = onImport, onDone = { backup = null }) }
 }
 
 @Composable
@@ -326,7 +329,7 @@ private fun EmptyState(onAdd: (Command?) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Команд пока нет", style = MaterialTheme.typography.titleMedium)
-            Text("Начните с готовых шаблонов — останется вписать адрес вашего сервера.")
+            Text("Начните с готовых шаблонов — останется выбрать или добавить сервер.")
             FilledTonalButton(
                 onClick = {
                     onAdd(Command(name = "Включить сервер", type = CommandType.WOL, icon = CommandIcon.WAKE))
@@ -408,16 +411,14 @@ private fun ResultCard(r: RunResult) {
 
 private fun validate(d: Command): String? = when {
     d.name.isBlank() -> "Укажите название"
-    d.type == CommandType.WOL && !WakeOnLan.isValidMac(d.mac) -> "Укажите MAC-адрес в формате AA:BB:CC:DD:EE:FF"
-    d.type == CommandType.WOL && d.wolPort !in 1..65535 -> "Неверный порт"
-    d.type == CommandType.SSH && d.host.isBlank() -> "Укажите адрес сервера"
-    d.type == CommandType.SSH && d.sshPort !in 1..65535 -> "Неверный порт"
-    d.type == CommandType.SSH && d.user.isBlank() -> "Укажите пользователя"
-    d.type == CommandType.SSH && d.script.isBlank() -> "Укажите команду"
-    d.type == CommandType.WOL && d.waitForBoot && d.host.isBlank() -> "Укажите IP сервера, чтобы дождаться включения"
-    d.type == CommandType.WOL && d.waitForBoot && d.sshPort !in 1..65535 -> "Неверный порт SSH"
+    d.serverId.isBlank() -> "Выберите сервер"
+    d.type == CommandType.WOL && !WakeOnLan.isValidMac(d.mac) -> "У сервера не указан MAC-адрес"
+    d.type == CommandType.WOL && d.waitForBoot && d.host.isBlank() -> "У сервера не указан IP — он нужен, чтобы дождаться включения"
     d.type == CommandType.WOL && d.waitForBoot && d.bootTimeoutSec !in 10..3600 -> "Таймаут включения: от 10 до 3600 с"
     d.type == CommandType.WOL && d.waitForBoot && d.wolResendIntervalSec !in 1..600 -> "Интервал повтора пакета: от 1 до 600 с"
+    d.type == CommandType.SSH && d.host.isBlank() -> "У сервера не указан IP"
+    d.type == CommandType.SSH && d.user.isBlank() -> "У сервера не указан пользователь SSH"
+    d.type == CommandType.SSH && d.script.isBlank() -> "Укажите команду"
     d.type == CommandType.SSH && d.waitMode != WaitMode.NONE && d.shutdownTimeoutSec !in 10..3600 -> "Таймаут выключения: от 10 до 3600 с"
     d.type == CommandType.SSH && d.waitMode != WaitMode.NONE && d.shutdownMisses !in 1..60 -> "Проверок подряд без ответа: от 1 до 60"
     d.type == CommandType.SSH && d.waitMode == WaitMode.REBOOT && d.bootTimeoutSec !in 10..3600 -> "Таймаут загрузки: от 10 до 3600 с"
@@ -428,11 +429,11 @@ private fun validate(d: Command): String? = when {
 fun EditScreen(
     initial: Command,
     isNew: Boolean,
-    servers: List<ServerInfo>,
+    servers: List<Server>,
     onSave: (Command) -> Unit,
     onDelete: () -> Unit,
-    onOpenKey: (Command) -> Unit,
-    onKeyInstalled: (Command) -> Unit,
+    onNewServer: (Command) -> Unit,
+    onEditServer: (Command, Server) -> Unit,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -441,11 +442,12 @@ fun EditScreen(
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<RunResult?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var scanning by remember { mutableStateOf(false) }
     val entries = rememberPowerEntries()
     val startPower = rememberPowerStarter()
     var powerSince by remember { mutableStateOf<Long?>(if (entries[initial.id]?.active == true) 0L else null) }
+    val server = servers.firstOrNull { it.id == d.serverId }
     val error = validate(d.normalized())
+    val editServer: () -> Unit = { if (server != null) onEditServer(d, server) else onNewServer(d) }
 
     Scaffold(
         topBar = {
@@ -474,11 +476,12 @@ fun EditScreen(
                 label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
 
-            ServerSuggestions(
+            ServerPicker(
                 servers = servers,
-                draft = d,
-                prefilled = isNew && servers.any { it.matches(initial) },
-                onApply = { d = it.applyTo(d) },
+                selected = server,
+                onSelect = { d = it.applyTo(d) },
+                onNew = { onNewServer(d) },
+                onEdit = { onEditServer(d, it) },
             )
 
             Text("Иконка", style = MaterialTheme.typography.labelLarge)
@@ -510,11 +513,8 @@ fun EditScreen(
             }
 
             when (d.type) {
-                CommandType.WOL -> WolFields(d, onChange = { d = it }, onScan = { scanning = true })
-                CommandType.SSH -> SshFields(
-                    d, onChange = { d = it }, onOpenKey = { onOpenKey(d) }, onScan = { scanning = true },
-                    onKeyInstalled = { updated -> d = updated; onKeyInstalled(updated) },
-                )
+                CommandType.WOL -> WolFields(d, server, onChange = { d = it }, onEditServer = editServer)
+                CommandType.SSH -> SshFields(d, server, onChange = { d = it }, onEditServer = editServer)
             }
 
             CheckRow("Подтверждение при запуске в одно касание", d.confirmRun) { d = d.copy(confirmRun = it) }
@@ -563,21 +563,6 @@ fun EditScreen(
         }
     }
 
-    if (scanning) {
-        ScanDialog(
-            onPick = { f, subnet ->
-                scanning = false
-                d = d.copy(
-                    host = f.ip,
-                    sshPort = f.port,
-                    // broadcast по умолчанию заменяем на broadcast своей подсети — надёжнее для WoL
-                    broadcast = if (d.broadcast.isBlank() || d.broadcast == "255.255.255.255") subnet.broadcastText else d.broadcast,
-                )
-            },
-            onDismiss = { scanning = false },
-        )
-    }
-
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -589,9 +574,9 @@ fun EditScreen(
 }
 
 @Composable
-private fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "Порт") {
+internal fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "Порт") {
     var text by remember { mutableStateOf(value.toString()) }
-    // значение поменяли снаружи (например, подставили данные сервера) — обновляем текст
+    // значение поменяли снаружи — обновляем текст
     if ((text.toIntOrNull() ?: 0) != value) text = value.toString()
     OutlinedTextField(
         text,
@@ -608,76 +593,36 @@ private fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = 
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun ScanButton(onScan: () -> Unit) {
+internal fun ScanButton(onScan: () -> Unit) {
     IconButton(onClick = onScan) { Icon(Icons.Default.Search, "Найти сервер в сети") }
 }
 
 @Composable
-private fun WolFields(d: Command, onChange: (Command) -> Unit, onScan: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var fetching by remember { mutableStateOf(false) }
-    var fetchMsg by remember { mutableStateOf<String?>(null) }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        IpField(
-            d.host, { onChange(d.copy(host = it)) }, label = "IP сервера",
-            modifier = Modifier.weight(1f), trailing = { ScanButton(onScan) },
-        )
-        PortField(d.sshPort, { onChange(d.copy(sshPort = it)) }, Modifier.width(100.dp), label = "Порт SSH")
-    }
-    Hint("🔍 — найти сервер в локальной сети. IP нужен, чтобы дождаться включения и получить MAC с сервера.")
-
-    MacField(d.mac, { onChange(d.copy(mac = it)) }, Modifier.fillMaxWidth())
-    OutlinedButton(
-        enabled = !fetching && d.host.isNotBlank(),
-        onClick = {
-            if (d.user.isBlank()) {
-                fetchMsg = "Нужны данные для входа по SSH: выберите сервер в «Данные сервера» выше " +
-                    "или сначала создайте SSH-команду для этого сервера."
-                return@OutlinedButton
-            }
-            fetching = true; fetchMsg = null
-            scope.launch {
-                fetchMsg = try {
-                    val ssh = d.normalized().copy(type = CommandType.SSH)
-                    val out = withContext(Dispatchers.IO) {
-                        SshRunner.capture(ssh, CommandStore.loadKey(ctx), ServerNetParser.SERVER_NET_SCRIPT)
-                    }
-                    val net = ServerNetParser.parse(out, ssh.host) ?: error("не удалось разобрать вывод `ip` на сервере")
-                    onChange(d.copy(mac = net.mac, broadcast = net.broadcast ?: d.broadcast))
-                    "✓ Интерфейс ${net.iface}: MAC ${net.mac}" + (net.broadcast?.let { ", broadcast $it" } ?: "")
-                } catch (e: Exception) {
-                    "✗ " + SshRunner.describe(e)
-                }
-                fetching = false
-            }
-        },
+internal fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) },
     ) {
-        if (fetching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        else Text("Получить MAC и broadcast с сервера")
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+        Text(text)
     }
-    fetchMsg?.let { Hint(it) }
+}
 
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        IpField(
-            d.broadcast, { onChange(d.copy(broadcast = it)) }, label = "Broadcast-адрес",
-            placeholder = "192.168.1.255", modifier = Modifier.weight(1f),
-        )
-        PortField(d.wolPort, { onChange(d.copy(wolPort = it)) }, Modifier.width(100.dp))
+@Composable
+private fun WolFields(d: Command, server: Server?, onChange: (Command) -> Unit, onEditServer: () -> Unit) {
+    if (server != null && server.mac.isBlank()) {
+        ServerWarning("У сервера не указан MAC-адрес — без него пакет пробуждения не отправить.", onEditServer)
     }
-    Hint(
-        "Пакет пробуждения доходит, только когда телефон в той же сети, что и сервер (домашний Wi-Fi). " +
-            "На сервере WoL должен быть включён в BIOS и в системе (ethtool -s <интерфейс> wol g)."
-    )
-
     CheckRow("Ждать включения (ping, затем SSH)", d.waitForBoot) { onChange(d.copy(waitForBoot = it)) }
     if (d.waitForBoot) {
+        if (server != null && server.host.isBlank()) {
+            ServerWarning("У сервера не указан IP — без него не дождаться включения.", onEditServer)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PortField(d.bootTimeoutSec, { onChange(d.copy(bootTimeoutSec = it)) }, Modifier.weight(1f), label = "Таймаут, с")
             PortField(d.wolResendIntervalSec, { onChange(d.copy(wolResendIntervalSec = it)) }, Modifier.weight(1f), label = "Повтор, с")
@@ -690,125 +635,15 @@ private fun WolFields(d: Command, onChange: (Command) -> Unit, onScan: () -> Uni
     }
 }
 
-/** Подсказки «данные сервера» из других команд: чип подставляет IP, порт, пользователя, MAC и т. д. */
 @Composable
-private fun ServerSuggestions(servers: List<ServerInfo>, draft: Command, prefilled: Boolean, onApply: (ServerInfo) -> Unit) {
-    val others = servers.filter { !it.matches(draft) }
-    if (others.isEmpty()) {
-        if (prefilled) Hint("Данные сервера подставлены из сохранённых команд — проверьте их ниже.")
-        return
-    }
-    Text("Данные сервера", style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        others.forEach { s -> AssistChip(onClick = { onApply(s) }, label = { Text(s.label) }) }
-    }
-    Hint("Подставить адрес, порт, пользователя, способ входа и MAC из уже сохранённых команд.")
-}
-
-@Composable
-private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) },
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
-        Text(text)
-    }
-}
-
-/** Перевести команду на вход по ключу (пароль больше не нужен; для sudo он остаётся отдельно). */
-fun Command.switchedToKey(): Command = copy(
-    authType = AuthType.KEY,
-    password = "",
-    sudoPassword = if (sudoWithPassword && sudoPassword.isEmpty()) password else sudoPassword,
-)
-
-@Composable
-private fun SshFields(
-    d: Command,
-    onChange: (Command) -> Unit,
-    onOpenKey: () -> Unit,
-    onScan: () -> Unit,
-    onKeyInstalled: (Command) -> Unit,
-) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showPw by remember { mutableStateOf(false) }
-    var installing by remember { mutableStateOf(false) }
-    var installMsg by remember { mutableStateOf<String?>(null) }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        IpField(
-            d.host, { onChange(d.copy(host = it)) }, label = "Адрес сервера",
-            modifier = Modifier.weight(1f), trailing = { ScanButton(onScan) },
+private fun SshFields(d: Command, server: Server?, onChange: (Command) -> Unit, onEditServer: () -> Unit) {
+    if (server != null && (server.host.isBlank() || server.user.isBlank())) {
+        ServerWarning(
+            if (server.host.isBlank()) "У сервера не указан IP — SSH-команде он нужен."
+            else "У сервера не указан пользователь SSH — без него команду не выполнить.",
+            onEditServer,
         )
-        PortField(d.sshPort, { onChange(d.copy(sshPort = it)) }, Modifier.width(100.dp))
     }
-    OutlinedTextField(
-        d.user, { onChange(d.copy(user = it)) },
-        label = { Text("Пользователь") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-        modifier = Modifier.fillMaxWidth(),
-    )
-
-    Text("Вход", style = MaterialTheme.typography.labelLarge)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        val auths = listOf(AuthType.PASSWORD to "Пароль", AuthType.KEY to "Ключ приложения")
-        auths.forEachIndexed { i, (a, label) ->
-            SegmentedButton(
-                selected = d.authType == a,
-                onClick = { onChange(d.copy(authType = a)) },
-                shape = SegmentedButtonDefaults.itemShape(i, auths.size),
-            ) { Text(label) }
-        }
-    }
-    when (d.authType) {
-        AuthType.PASSWORD -> {
-            OutlinedTextField(
-                d.password, { onChange(d.copy(password = it)) },
-                label = { Text("Пароль SSH") }, singleLine = true,
-                visualTransformation = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = { TextButton(onClick = { showPw = !showPw }) { Text(if (showPw) "Скрыть" else "Показать") } },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            // как ssh-copy-id: один раз входим по паролю, ставим ключ, проверяем вход по ключу
-            OutlinedButton(
-                enabled = !installing && d.host.isNotBlank() && d.user.isNotBlank() && d.password.isNotEmpty(),
-                onClick = {
-                    installing = true; installMsg = null
-                    scope.launch {
-                        installMsg = try {
-                            val cmd = d.normalized()
-                            withContext(Dispatchers.IO) {
-                                val key = CommandStore.loadKey(ctx) ?: SshRunner.generateKey().also { CommandStore.saveKey(ctx, it) }
-                                SshRunner.installKey(cmd, key)
-                            }
-                            onKeyInstalled(d.switchedToKey())
-                            "✓ Ключ установлен, вход по ключу работает. Пароль SSH больше не хранится; " +
-                                "другие команды этого сервера тоже переведены на ключ."
-                        } catch (e: Exception) {
-                            "✗ " + SshRunner.describe(e)
-                        }
-                        installing = false
-                    }
-                },
-            ) {
-                if (installing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text("Перейти на вход по ключу")
-            }
-        }
-        AuthType.KEY -> {
-            val hasKey = remember { CommandStore.loadKey(ctx) != null }
-            Hint(
-                if (hasKey) "Используется SSH-ключ приложения. Его публичная часть должна быть добавлена в ~/.ssh/authorized_keys на сервере."
-                else "Ключ ещё не создан."
-            )
-            OutlinedButton(onClick = onOpenKey) { Text(if (hasKey) "Показать ключ" else "Создать ключ") }
-        }
-    }
-    installMsg?.let { Hint(it) }
-
     OutlinedTextField(
         d.script, { onChange(d.withScript(it)) },
         label = { Text("Команда / скрипт") },
@@ -860,38 +695,6 @@ private fun SshFields(
                 "«выключен» — когда он не ответил заданное число раз подряд. " +
                 if (d.waitMode == WaitMode.REBOOT) "Потом ждём ответа на ping и открытия SSH — тогда «Перезагружен»."
                 else "Если за таймаут этого не случилось — «Не выключился» (например, сервер завис при выключении)."
-        )
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable {
-            val on = !d.sudoWithPassword
-            onChange(
-                d.copy(
-                    sudoWithPassword = on,
-                    sudoPassword = if (on && d.sudoPassword.isEmpty()) d.password else d.sudoPassword,
-                )
-            )
-        },
-    ) {
-        Checkbox(checked = d.sudoWithPassword, onCheckedChange = null, modifier = Modifier.padding(12.dp))
-        Text("sudo запрашивает пароль")
-    }
-    if (d.sudoWithPassword) {
-        OutlinedTextField(
-            d.sudoPassword, { onChange(d.copy(sudoPassword = it)) },
-            label = { Text("Пароль для sudo") }, singleLine = true,
-            visualTransformation = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            supportingText = { Text("Обычно совпадает с паролем пользователя") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    } else {
-        Hint(
-            "Если sudo на сервере просит пароль — отметьте галочку выше или разрешите выключение без пароля:\n" +
-                "sudo visudo -f /etc/sudoers.d/poweroff\n" +
-                "${d.user.ifBlank { "user" }} ALL=(ALL) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/systemctl suspend"
         )
     }
 }

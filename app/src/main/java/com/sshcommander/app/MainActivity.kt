@@ -11,16 +11,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.sshcommander.app.data.Backup
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
-import com.sshcommander.app.data.ServerInfo
-import com.sshcommander.app.data.AuthType
-import com.sshcommander.app.data.Backup
-import com.sshcommander.app.ui.switchedToKey
+import com.sshcommander.app.data.Server
 import com.sshcommander.app.ui.AppTheme
 import com.sshcommander.app.ui.EditScreen
 import com.sshcommander.app.ui.KeyScreen
 import com.sshcommander.app.ui.ListScreen
+import com.sshcommander.app.ui.ServerEditScreen
+import com.sshcommander.app.ui.ServersScreen
 import com.sshcommander.app.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -36,35 +36,49 @@ private sealed interface Screen {
     data class Edit(val command: Command, val isNew: Boolean) : Screen
     data class Key(val back: Screen = List) : Screen
     data object Settings : Screen
+    data object Servers : Screen
+    /** [from] — редактор команды, из которого открыт сервер (туда и вернёмся). */
+    data class ServerEdit(val server: Server, val isNew: Boolean, val from: Edit? = null) : Screen
 }
 
 @Composable
 private fun App() {
     val ctx = LocalContext.current
-    var commands by remember { mutableStateOf(CommandStore.load(ctx)) }
+    val initial = remember { CommandStore.loadAll(ctx) }
+    var servers by remember { mutableStateOf(initial.first) }
+    var commands by remember { mutableStateOf(initial.second) }
     var screen by remember { mutableStateOf<Screen>(Screen.List) }
 
-    fun save(list: List<Command>) {
-        commands = list
-        CommandStore.save(ctx, list)
+    fun save(newServers: List<Server>, newCommands: List<Command>) {
+        val (s, c) = CommandStore.saveAll(ctx, newServers, newCommands)
+        servers = s
+        commands = c
     }
+
+    fun saveServer(srv: Server) = save(
+        if (servers.any { it.id == srv.id }) servers.map { if (it.id == srv.id) srv else it } else servers + srv,
+        commands,
+    )
 
     when (val s = screen) {
         Screen.List -> ListScreen(
             commands = commands,
+            servers = servers,
             onAdd = { template ->
-                // данные сервера (IP, пользователь, MAC…) из уже сохранённых команд
-                screen = Screen.Edit(ServerInfo.prefill(template ?: Command(), commands), isNew = true)
+                // единственный сервер выбираем сразу; если их несколько — выбор за пользователем
+                val c = template ?: Command()
+                screen = Screen.Edit(servers.singleOrNull()?.applyTo(c) ?: c, isNew = true)
             },
             onEdit = { screen = Screen.Edit(it, isNew = false) },
             onKey = { screen = Screen.Key() },
             onMove = { from, to ->
-                if (to in commands.indices) save(commands.toMutableList().apply { add(to, removeAt(from)) })
+                if (to in commands.indices) save(servers, commands.toMutableList().apply { add(to, removeAt(from)) })
             },
             onSettings = { screen = Screen.Settings },
+            onServers = { screen = Screen.Servers },
             onImport = { content ->
                 content.key?.let { CommandStore.saveKey(ctx, it) }
-                save(Backup.merge(commands, content.commands))
+                save(Backup.merge(servers, content.servers) { it.id }, Backup.merge(commands, content.commands))
             },
         )
         is Screen.Edit -> {
@@ -72,25 +86,55 @@ private fun App() {
             EditScreen(
                 initial = s.command,
                 isNew = s.isNew,
-                servers = ServerInfo.collect(commands.filter { it.id != s.command.id }),
+                servers = servers,
                 onSave = { c ->
-                    save(if (commands.any { it.id == c.id }) commands.map { if (it.id == c.id) c else it } else commands + c)
+                    save(servers, if (commands.any { it.id == c.id }) commands.map { if (it.id == c.id) c else it } else commands + c)
                     screen = Screen.List
                 },
                 onDelete = {
-                    save(commands.filter { it.id != s.command.id })
+                    save(servers, commands.filter { it.id != s.command.id })
                     screen = Screen.List
                 },
-                onOpenKey = { draft -> screen = Screen.Key(back = Screen.Edit(draft, s.isNew)) },
-                onKeyInstalled = { draft ->
-                    // ключ работает — переводим на него и остальные команды этого сервера и пользователя
-                    save(commands.map { c ->
-                        if (c.authType == AuthType.PASSWORD && c.host.equals(draft.host, true) && c.user == draft.user) {
-                            c.switchedToKey()
-                        } else c
-                    })
-                },
+                onNewServer = { draft -> screen = Screen.ServerEdit(Server(), isNew = true, from = s.copy(command = draft)) },
+                onEditServer = { draft, srv -> screen = Screen.ServerEdit(srv, isNew = false, from = s.copy(command = draft)) },
                 onBack = { screen = Screen.List },
+            )
+        }
+        Screen.Servers -> {
+            BackHandler { screen = Screen.List }
+            ServersScreen(
+                servers = servers,
+                commands = commands,
+                onAdd = { screen = Screen.ServerEdit(Server(), isNew = true) },
+                onEdit = { screen = Screen.ServerEdit(it, isNew = false) },
+                onBack = { screen = Screen.List },
+            )
+        }
+        is Screen.ServerEdit -> {
+            val back: Screen = s.from ?: Screen.Servers
+            BackHandler { screen = back }
+            ServerEditScreen(
+                initial = s.server,
+                isNew = s.isNew,
+                usedBy = commands.filter { it.serverId == s.server.id },
+                onSave = { srv ->
+                    saveServer(srv)
+                    // вернулись в редактор команды — сервер выбран в ней, его данные подставлены
+                    screen = s.from?.let { it.copy(command = srv.applyTo(it.command)) } ?: Screen.Servers
+                },
+                onDelete = {
+                    save(servers.filter { it.id != s.server.id }, commands.filter { it.serverId != s.server.id })
+                    screen = when {
+                        s.from == null -> Screen.Servers
+                        // новая команда остаётся без сервера; существующая удалена вместе с ним
+                        s.from.isNew -> s.from.copy(command = s.from.command.copy(serverId = ""))
+                        else -> Screen.List
+                    }
+                },
+                onOpenKey = { draft -> screen = Screen.Key(back = s.copy(server = draft)) },
+                // ключ установлен на сервере, пароль там больше не работает — сохраняем сразу
+                onKeyInstalled = { srv -> if (!s.isNew) saveServer(srv) },
+                onBack = { screen = back },
             )
         }
         is Screen.Key -> {

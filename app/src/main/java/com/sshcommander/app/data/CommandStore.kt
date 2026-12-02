@@ -46,6 +46,40 @@ object CommandStore {
         cache = stored to list
     }
 
+    fun loadServers(ctx: Context): List<Server> {
+        val raw = prefs(ctx).getString("servers", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(SecureBox.decrypt(raw))
+            (0 until arr.length()).map { Server.fromJson(arr.getJSONObject(it)) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeServers(ctx: Context, list: List<Server>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        val plain = arr.toString()
+        prefs(ctx).edit().putString("servers", SecureBox.encrypt(plain) ?: plain).apply()
+    }
+
+    /** Сохраняет серверы и команды, предварительно связав их ([Server.link]). Возвращает сохранённое. */
+    fun saveAll(ctx: Context, servers: List<Server>, commands: List<Command>): Pair<List<Server>, List<Command>> {
+        val linked = Server.link(servers, commands)
+        writeServers(ctx, linked.first)
+        save(ctx, linked.second)
+        return linked
+    }
+
+    /** Серверы и команды. При первом запуске v3.0 серверы создаются из данных команд. */
+    fun loadAll(ctx: Context): Pair<List<Server>, List<Command>> {
+        val servers = loadServers(ctx)
+        val commands = load(ctx)
+        val linked = Server.link(servers, commands)
+        if (linked.first != servers || linked.second != commands) saveAll(ctx, linked.first, linked.second)
+        return linked
+    }
+
     fun loadKey(ctx: Context): SshKey? {
         val p = prefs(ctx)
         val priv = p.getString("key_priv", null) ?: return null

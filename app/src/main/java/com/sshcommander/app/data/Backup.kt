@@ -23,10 +23,11 @@ object Backup {
     class WrongPasswordException : Exception("Неверный пароль")
     class BadFileException(msg: String) : Exception(msg)
 
-    data class Content(val commands: List<Command>, val key: SshKey?)
+    data class Content(val commands: List<Command>, val key: SshKey?, val servers: List<Server> = emptyList())
 
     fun export(content: Content, password: String?): String {
         val payload = JSONObject()
+            .put("servers", JSONArray().apply { content.servers.forEach { put(it.toJson()) } })
             .put("commands", JSONArray().apply { content.commands.forEach { put(it.toJson()) } })
         content.key?.let { payload.put("key", JSONObject().put("private", it.privateKey).put("public", it.publicKey)) }
 
@@ -70,14 +71,20 @@ object Backup {
         val arr = payload.optJSONArray("commands") ?: JSONArray()
         val commands = (0 until arr.length()).map { Command.fromJson(arr.getJSONObject(it)) }
         val key = payload.optJSONObject("key")?.let { SshKey(it.getString("private"), it.getString("public")) }
-        return Content(commands, key)
+        // в копиях до v3.0 серверов нет — их соберёт Server.link из данных команд
+        val srv = payload.optJSONArray("servers") ?: JSONArray()
+        val servers = (0 until srv.length()).map { Server.fromJson(srv.getJSONObject(it)) }
+        return Content(commands, key, servers)
     }
 
-    /** Слияние по id: совпадающие команды заменяются, новые добавляются в конец. */
-    fun merge(current: List<Command>, imported: List<Command>): List<Command> {
-        val byId = imported.associateBy { it.id }
-        return current.map { byId[it.id] ?: it } + imported.filter { i -> current.none { it.id == i.id } }
+    /** Слияние по id: совпадающие элементы заменяются, новые добавляются в конец. */
+    fun <T> merge(current: List<T>, imported: List<T>, id: (T) -> String): List<T> {
+        val byId = imported.associateBy(id)
+        val have = current.map(id).toSet()
+        return current.map { byId[id(it)] ?: it } + imported.filter { id(it) !in have }
     }
+
+    fun merge(current: List<Command>, imported: List<Command>): List<Command> = merge(current, imported) { it.id }
 
     private fun derive(password: String, salt: ByteArray, iterations: Int = ITERATIONS): SecretKeySpec {
         val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
