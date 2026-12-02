@@ -18,13 +18,14 @@ Android app for controlling a home server: power it on with Wake-on-LAN, shut it
 - **Home screen widgets**, three kinds:
   - **server toggle** — shows whether the server is online; a tap checks the status and offers *power on* or *shut down*;
   - **single command** — tap to run, live status and a ✕ to cancel right on the widget;
-  - **menu** of all commands.
+  - **menu** of all commands, in the same order as in the app.
 - **Quick Settings tile** "Server" — the same toggle, in the notification shade.
 - **App shortcuts** — the first four commands from the launcher icon; any command can be pinned to the home screen.
 - **Notifications** — progress with a *Cancel* button and the final result.
 
 **Easy setup**
 - **Servers** (⋮ → *Servers*) — the address, SSH login, sudo password, MAC and broadcast are set once per server. A command only picks its server and keeps its own part: the script, what to wait for and the timeouts. Changing a server updates all its commands; deleting it deletes its commands too (after a warning).
+- **Command order** — drag a command by its ≡ handle in the list (or use ⋮ → *Move up / down*). The widget menu and app shortcuts follow the same order.
 - **Network scan** (🔍 next to the address field) — finds SSH servers in the local network and shows their name and SSH banner.
 - **MAC and broadcast from the server** — one button reads them over SSH (`ip addr` / `ip link`) instead of typing them by hand.
 - **Input helpers** — colons in MAC and dots in IP addresses are inserted automatically; pasting a MAC in any format works.

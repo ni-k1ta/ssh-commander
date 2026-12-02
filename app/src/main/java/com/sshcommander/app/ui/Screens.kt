@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -67,13 +70,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -117,7 +125,8 @@ fun ListScreen(
     onAdd: (Command?) -> Unit,
     onEdit: (Command) -> Unit,
     onKey: () -> Unit,
-    onMove: (Int, Int) -> Unit,
+    /** Новый порядок команд (по id) — после перетаскивания или «Переместить выше/ниже». */
+    onReorder: (List<String>) -> Unit,
     onImport: (Backup.Content) -> Unit,
     onSettings: () -> Unit,
     onServers: () -> Unit,
@@ -172,6 +181,42 @@ fun ListScreen(
         }
     }
 
+    // перетаскивание за ручку ≡: порядок меняется на экране сразу, сохраняется при отпускании
+    val listState = rememberLazyListState()
+    var order by remember(commands) { mutableStateOf(commands) }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+
+    fun dragBy(dy: Float) {
+        val id = dragId ?: return
+        dragOffset += dy
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val cur = visible.firstOrNull { it.key == id } ?: return
+        val i = order.indexOfFirst { it.id == id }
+        val top = cur.offset + dragOffset
+        val next = order.getOrNull(i + 1)?.let { n -> visible.firstOrNull { it.key == n.id } }
+        val prev = order.getOrNull(i - 1)?.let { p -> visible.firstOrNull { it.key == p.id } }
+        val target = when {
+            next != null && dragOffset > 0 && top + cur.size > next.offset + next.size / 2f -> next
+            prev != null && dragOffset < 0 && top < prev.offset + prev.size / 2f -> prev
+            else -> return
+        }
+        val to = order.indexOfFirst { it.id == target.key }
+        order = order.toMutableList().apply { add(to, removeAt(i)) }
+        // карточка встала на новое место — смещение считаем уже от него
+        val newOffset = if (to > i) target.offset + target.size - cur.size else target.offset
+        dragOffset -= newOffset - cur.offset
+    }
+
+    fun dragEnd() {
+        dragId = null
+        dragOffset = 0f
+        if (order.map { it.id } != commands.map { it.id }) onReorder(order.map { it.id })
+    }
+
+    fun move(from: Int, to: Int) =
+        onReorder(order.map { it.id }.toMutableList().apply { add(to, removeAt(from)) })
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -212,6 +257,7 @@ fun ListScreen(
         },
     ) { pad ->
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp,
                 top = pad.calculateTopPadding() + 8.dp,
@@ -220,16 +266,31 @@ fun ListScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (commands.isEmpty()) item { EmptyState(onAdd) }
-            itemsIndexed(commands, key = { _, c -> c.id }) { i, c ->
+            itemsIndexed(order, key = { _, c -> c.id }) { i, c ->
+                val dragged = dragId == c.id
                 CommandCard(
+                    modifier = if (dragged) {
+                        Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset }
+                            .shadow(8.dp, CardDefaults.shape)
+                    } else {
+                        Modifier.animateItem()
+                    },
+                    handle = Modifier.pointerInput(c.id) {
+                        detectDragGestures(
+                            onDragStart = { dragId = c.id; dragOffset = 0f },
+                            onDrag = { change, amount -> change.consume(); dragBy(amount.y) },
+                            onDragEnd = ::dragEnd,
+                            onDragCancel = ::dragEnd,
+                        )
+                    },
                     c = c,
                     isRunning = c.id in running || entries[c.id]?.active == true,
                     power = entries[c.id]?.takeIf { c.powerAction != null },
                     hostState = if (statusMode.show) c.statusHost?.let { statuses[it.lowercase()] } else null,
                     onRun = { run(c) },
                     onClick = { onEdit(c) },
-                    onUp = if (i > 0) ({ onMove(i, i - 1) }) else null,
-                    onDown = if (i < commands.lastIndex) ({ onMove(i, i + 1) }) else null,
+                    onUp = if (i > 0) ({ move(i, i - 1) }) else null,
+                    onDown = if (i < order.lastIndex) ({ move(i, i + 1) }) else null,
                 )
             }
             if (commands.isNotEmpty()) item { HintCard() }
@@ -252,6 +313,8 @@ fun IconBadge(icon: CommandIcon, size: Int = 44) {
 
 @Composable
 private fun CommandCard(
+    modifier: Modifier,
+    handle: Modifier,
     c: Command,
     isRunning: Boolean,
     power: PowerJobs.Entry?,
@@ -263,12 +326,18 @@ private fun CommandCard(
 ) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
       Column {
         Row(
-            Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            Modifier.padding(start = 4.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(handle.size(width = 36.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.Menu, "Перетащить",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp),
+                )
+            }
             IconBadge(c.icon)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -317,7 +386,7 @@ private fun CommandCard(
                     false -> MaterialTheme.colorScheme.error
                     null -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.padding(start = 72.dp, end = 16.dp, bottom = 12.dp),
+                modifier = Modifier.padding(start = 98.dp, end = 16.dp, bottom = 12.dp),
             )
         }
       }
@@ -363,7 +432,8 @@ private fun HintCard() {
             Text(
                 "• Виджет «SSH Commander» на рабочем столе: одна команда со статусом выполнения или меню всех команд.\n" +
                     "• Зажмите иконку приложения: первые 4 команды появятся в меню.\n" +
-                    "• «⋮ → Ярлык на рабочий стол»: команда в один тап.",
+                    "• «⋮ → Ярлык на рабочий стол»: команда в один тап.\n" +
+                    "• Порядок команд меняется перетаскиванием за ≡ — так же они идут в меню виджета.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

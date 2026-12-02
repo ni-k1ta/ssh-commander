@@ -71,8 +71,9 @@ private fun App() {
             },
             onEdit = { screen = Screen.Edit(it, isNew = false) },
             onKey = { screen = Screen.Key() },
-            onMove = { from, to ->
-                if (to in commands.indices) save(servers, commands.toMutableList().apply { add(to, removeAt(from)) })
+            onReorder = { ids ->
+                val byId = commands.associateBy { it.id }
+                save(servers, ids.mapNotNull { byId[it] } + commands.filter { it.id !in ids })
             },
             onSettings = { screen = Screen.Settings },
             onServers = { screen = Screen.Servers },
