@@ -12,7 +12,7 @@ Android app for controlling a home server: power it on with Wake-on-LAN, shut it
 - **Wake-on-LAN** — sends a magic packet and waits until the server is really up: first it answers ping, then the SSH port opens.
 - **Verified shutdown and reboot** — instead of "sent" or a timeout, you get *Powered off*, *Rebooted* or a clear failure, for example when the server hung during shutdown (see below).
 - **Server status** — *online / off* indicator in the app, on widgets and in the Quick Settings tile. Mode in *Settings*: always / app only / off.
-- **Confirmation for one-tap launches** (per command; on by default for shutdown) — asked only from a single-command widget, a pinned shortcut, the toggle and the tile, never from the widget menu or the app. A master switch in *Settings* turns it off entirely.
+- **Confirmation for one-tap launches** (per command; on by default for shutdown) — asked only from a single-command widget, a pinned shortcut, the toggle and the tile, never from the widget menu or the app.
 
 **Launch points**
 - **Home screen widgets**, three kinds:

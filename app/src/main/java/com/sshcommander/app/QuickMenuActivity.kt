@@ -113,7 +113,7 @@ class QuickMenuActivity : ComponentActivity() {
                 /** [oneTap] — запуск в одно касание (ярлык, виджет команды, переключатель): только тут подтверждение. */
                 fun request(c: Command, oneTap: Boolean) {
                     if (PowerJobs.isRunning(c.id)) { watch(c.id); return }
-                    if (oneTap && AppSettings.needsConfirm(this, c)) confirm = c else start(c)
+                    if (oneTap && AppSettings.needsConfirm(c)) confirm = c else start(c)
                 }
 
                 LaunchedEffect(Unit) {

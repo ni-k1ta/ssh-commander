@@ -50,17 +50,9 @@ object AppSettings {
         runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, ServerTileService::class.java)) }
     }
 
-    /** Общий выключатель подтверждений. */
-    fun confirmEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("confirm", true)
-
-    fun setConfirmEnabled(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean("confirm", on).apply()
-        Widgets.updateAll(ctx) // виджет команды: запуск сразу или через окно подтверждения
-    }
-
     /**
      * Нужно ли подтверждение при запуске в одно касание (виджет команды, ярлык, переключатель, плитка).
      * В меню виджета и в списке приложения не спрашиваем: там команду и так выбирают осознанно.
      */
-    fun needsConfirm(ctx: Context, c: Command): Boolean = c.confirmRun && confirmEnabled(ctx)
+    fun needsConfirm(c: Command): Boolean = c.confirmRun
 }

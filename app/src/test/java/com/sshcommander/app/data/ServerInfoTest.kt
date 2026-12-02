@@ -68,4 +68,13 @@ class ServerInfoTest {
         assertFalse(s.matches(Command()))
         assertTrue(s.matches(s.applyTo(Command(type = CommandType.SSH, script = "uptime"))))
     }
+
+    @Test
+    fun wolIpIsRemembered_evenWithoutWaitingOrMac() {
+        val noWait = wol.copy(waitForBoot = false)
+        assertEquals("192.168.1.11", ServerInfo.collect(listOf(noWait)).single().host)
+        val noMac = wol.copy(mac = "", waitForBoot = false)
+        val c = ServerInfo.prefill(Command(type = CommandType.SSH), listOf(noMac))
+        assertEquals("192.168.1.11", c.host)
+    }
 }

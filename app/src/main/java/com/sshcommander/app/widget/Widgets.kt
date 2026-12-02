@@ -134,7 +134,7 @@ object Widgets {
                 views.setOnClickPendingIntent(R.id.widget_cancel, PowerService.cancelIntent(ctx, cmd.id))
                 views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
             }
-            AppSettings.needsConfirm(ctx, cmd) -> {
+            AppSettings.needsConfirm(cmd) -> {
                 // с подтверждением: окно спросит «Выполнить?»
                 views.setViewVisibility(R.id.widget_cancel, View.GONE)
                 views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))

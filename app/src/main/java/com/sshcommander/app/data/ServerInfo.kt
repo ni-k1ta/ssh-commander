@@ -66,8 +66,9 @@ data class ServerInfo(
                     host = n.host, sshPort = n.sshPort, user = n.user, authType = n.authType,
                     password = n.password, sudoWithPassword = n.sudoWithPassword, sudoPassword = n.sudoPassword,
                 )
-                CommandType.WOL -> if (n.mac.isBlank()) null else ServerInfo(
-                    host = if (n.waitForBoot) n.host else "", sshPort = n.sshPort,
+                // IP запоминаем, даже если ожидание включения выключено или MAC ещё не введён
+                CommandType.WOL -> if (n.mac.isBlank() && n.host.isBlank()) null else ServerInfo(
+                    host = n.host, sshPort = n.sshPort,
                     mac = n.mac, broadcast = n.broadcast, wolPort = n.wolPort,
                 )
             }

@@ -59,7 +59,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -520,10 +519,8 @@ fun EditScreen(
 
             CheckRow("Подтверждение при запуске в одно касание", d.confirmRun) { d = d.copy(confirmRun = it) }
             Hint(
-                if (AppSettings.confirmEnabled(ctx))
-                    "Защита от случайного нажатия: виджет этой команды, ярлык на рабочем столе, переключатель и плитка в шторке. " +
-                        "В меню виджета и в приложении не спрашивается."
-                else "Подтверждения сейчас отключены для всех команд в настройках приложения."
+                "Защита от случайного нажатия: виджет этой команды, ярлык на рабочем столе, переключатель и плитка в шторке. " +
+                    "В меню виджета и в приложении не спрашивается."
             )
 
             if (error != null) {
@@ -813,7 +810,7 @@ private fun SshFields(
     installMsg?.let { Hint(it) }
 
     OutlinedTextField(
-        d.script, { onChange(d.copy(script = it)) },
+        d.script, { onChange(d.withScript(it)) },
         label = { Text("Команда / скрипт") },
         minLines = 3,
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -828,10 +825,7 @@ private fun SshFields(
             "Аптайм" to "uptime",
         ).forEach { (label, script) ->
             AssistChip(
-                onClick = {
-                    val mode = Command.suggestedWaitMode(script)
-                    onChange(d.copy(script = script, waitMode = mode, confirmRun = d.confirmRun || mode != WaitMode.NONE))
-                },
+                onClick = { onChange(d.withScript(script)) },
                 label = { Text(label) },
             )
         }
@@ -839,7 +833,9 @@ private fun SshFields(
 
     Text("Ждать после команды", style = MaterialTheme.typography.labelLarge)
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        val modes = listOf(WaitMode.NONE to "Не ждать", WaitMode.SHUTDOWN to "Выключения", WaitMode.REBOOT to "Перезагрузки")
+        val modes = availableWaitModes(d).map { m ->
+            m to when (m) { WaitMode.NONE -> "Не ждать"; WaitMode.SHUTDOWN -> "Выключения"; WaitMode.REBOOT -> "Перезагрузки" }
+        }
         modes.forEachIndexed { i, (m, label) ->
             SegmentedButton(
                 selected = d.waitMode == m,
@@ -898,6 +894,33 @@ private fun SshFields(
                 "${d.user.ifBlank { "user" }} ALL=(ALL) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/systemctl suspend"
         )
     }
+}
+
+/**
+ * Новый текст скрипта. Если от него меняется подходящий режим ожидания (дописали `poweroff`,
+ * заменили на `reboot`, стёрли) — переключаем режим так же, как кнопки-шаблоны.
+ * Свой выбор для нераспознанного скрипта не сбрасываем, пока распознанное не изменилось.
+ */
+fun Command.withScript(script: String): Command {
+    val before = Command.suggestedWaitMode(this.script)
+    val after = Command.suggestedWaitMode(script)
+    if (before == after) return copy(script = script)
+    return copy(script = script, waitMode = after, confirmRun = confirmRun || after != WaitMode.NONE)
+}
+
+/**
+ * Какие режимы ожидания предлагать: для распознанного выключения — только «Выключения»,
+ * для перезагрузки — только «Перезагрузки»; для своего скрипта — все.
+ */
+fun availableWaitModes(c: Command): List<WaitMode> {
+    val all = WaitMode.entries
+    val modes = when (Command.suggestedWaitMode(c.script)) {
+        WaitMode.SHUTDOWN -> listOf(WaitMode.NONE, WaitMode.SHUTDOWN)
+        WaitMode.REBOOT -> listOf(WaitMode.NONE, WaitMode.REBOOT)
+        WaitMode.NONE -> all
+    }
+    // уже сохранённый режим не прячем, чтобы его было видно и можно было сменить
+    return all.filter { it in modes || it == c.waitMode }
 }
 
 // ───────────────────────────── SSH-ключ ─────────────────────────────
@@ -1045,7 +1068,6 @@ private fun KnownHostsSection() {
 fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var status by remember { mutableStateOf(AppSettings.statusMode(ctx)) }
-    var confirm by remember { mutableStateOf(AppSettings.confirmEnabled(ctx)) }
 
     Scaffold(
         topBar = {
@@ -1078,29 +1100,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            SettingSwitch(
-                title = "Подтверждение перед запуском",
-                text = "Общий выключатель. Когда включён, команды с отмеченным «Подтверждение при запуске в одно касание» " +
-                    "спрашивают «Выполнить?» при запуске с виджета команды, ярлыка, переключателя или плитки. " +
-                    "В меню виджета и в приложении подтверждение не спрашивается никогда.",
-                checked = confirm,
-                onChange = { confirm = it; AppSettings.setConfirmEnabled(ctx, it) },
-            )
         }
-    }
-}
-
-@Composable
-private fun SettingSwitch(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) },
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Hint(text)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
