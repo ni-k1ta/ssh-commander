@@ -266,6 +266,13 @@ fun ServerEditScreen(
                 )
                 PortField(d.sshPort, { d = d.copy(sshPort = it) }, Modifier.width(100.dp), label = "Порт SSH")
             }
+            if (com.sshcommander.app.net.isLocalIp(d.host) == false) {
+                Text(
+                    "${d.host.trim()} — не адрес домашней сети (обычно 192.168.x.x, 10.x.x.x или 172.16–31.x.x). " +
+                        "Проверьте, нет ли опечатки: адрес в интернете может отвечать на ping, и сервер будет казаться «в сети».",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Hint("🔍 — найти сервер в локальной сети. IP нужен для SSH-команд, для проверки «в сети» и чтобы дождаться включения.")
 
             // ── вход по SSH

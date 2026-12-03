@@ -230,6 +230,19 @@ class PowerFlowsTest {
     }
 
     @Test
+    fun wake_zeroInterval_orZeroWindow_sendsOnlyOnce() = runTest {
+        listOf(
+            WakeConfig("h", timeoutMs = 60_000, resendIntervalMs = 0, resendWindowMs = 60_000),
+            WakeConfig("h", timeoutMs = 60_000, resendIntervalMs = 10_000, resendWindowMs = 0),
+        ).forEach { cfg ->
+            var packets = 0
+            val r = PowerFlows.wake(cfg, FakeProber(clock()) { Probe.DOWN }, clock(), sendPacket = { packets++ }) {}
+            assertTrue(r is PowerState.TimedOut)
+            assertEquals(1, packets)
+        }
+    }
+
+    @Test
     fun wake_sendError_isFailure() = runTest {
         val r = PowerFlows.wake(
             WakeConfig("h"), FakeProber(clock()) { Probe.UP }, clock(),

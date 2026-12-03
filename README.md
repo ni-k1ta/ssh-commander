@@ -27,6 +27,7 @@ Android app for controlling a home server: power it on with Wake-on-LAN, shut it
 - **Servers** (⋮ → *Servers*) — the address, SSH login, sudo password, MAC and broadcast are set once per server. A command only picks its server and keeps its own part: the script, what to wait for and the timeouts. Changing a server updates all its commands; deleting it deletes its commands too (after a warning).
 - **Command order** — drag a command by its ≡ handle in the list (or use ⋮ → *Move up / down*). The widget menu and app shortcuts follow the same order.
 - **Network scan** (🔍 next to the address field) — finds SSH servers in the local network and shows their name and SSH banner.
+- **Typo check** — the server editor warns when the IP is not a home network address (a public address may answer ping and look "online").
 - **MAC and broadcast from the server** — one button reads them over SSH (`ip addr` / `ip link`) instead of typing them by hand.
 - **Input helpers** — colons in MAC and dots in IP addresses are inserted automatically; pasting a MAC in any format works.
 - **Switch to key login in one tap** — like `ssh-copy-id`: the app logs in with the password once, installs its key, checks key login and switches the server (and all its commands) to the key.
@@ -56,7 +57,7 @@ Progress (seconds elapsed, consecutive unanswered checks, packets sent) is shown
 **Reboot** (*Wait for: reboot*): wait until the host goes down (as for shutdown), then until it answers ping and the SSH port opens. Each phase has its own timeout.
 
 **Wake-on-LAN** (*Wait for power on*, needs the server IP):
-1. Send the magic packet; resend every 10 s during the first minute until the host answers.
+1. Send the magic packet; resend every 10 s during the first minute until the host answers (0 in either field turns resending off).
 2. Wait for a ping reply, then for the SSH port to open. Only then the result is *"Powered on"*.
 3. Timeout (default 240 s) → *"Did not power on in N s"*.
 

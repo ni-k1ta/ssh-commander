@@ -485,7 +485,8 @@ private fun validate(d: Command): String? = when {
     d.type == CommandType.WOL && !WakeOnLan.isValidMac(d.mac) -> "У сервера не указан MAC-адрес"
     d.type == CommandType.WOL && d.waitForBoot && d.host.isBlank() -> "У сервера не указан IP — он нужен, чтобы дождаться включения"
     d.type == CommandType.WOL && d.waitForBoot && d.bootTimeoutSec !in 10..3600 -> "Таймаут включения: от 10 до 3600 с"
-    d.type == CommandType.WOL && d.waitForBoot && d.wolResendIntervalSec !in 1..600 -> "Интервал повтора пакета: от 1 до 600 с"
+    d.type == CommandType.WOL && d.waitForBoot && d.wolResendIntervalSec !in 0..600 -> "Интервал повтора пакета: от 0 до 600 с"
+    d.type == CommandType.WOL && d.waitForBoot && d.wolResendWindowSec !in 0..3600 -> "Повторять пакет: от 0 до 3600 с"
     d.type == CommandType.SSH && d.host.isBlank() -> "У сервера не указан IP"
     d.type == CommandType.SSH && d.user.isBlank() -> "У сервера не указан пользователь SSH"
     d.type == CommandType.SSH && d.script.isBlank() -> "Укажите команду"
@@ -700,6 +701,7 @@ private fun WolFields(d: Command, server: Server?, onChange: (Command) -> Unit, 
         }
         Hint(
             "Пакет повторяется каждые «Повтор» секунд в течение первых «Повторять» секунд, пока сервер не ответит на ping. " +
+                "0 в любом из полей — пакет отправляется один раз, без повторов. " +
                 "«Включён» — только когда открылся порт SSH."
         )
     }

@@ -56,7 +56,7 @@ object PowerRunner {
                     host = cmd.host,
                     port = cmd.sshPort,
                     timeoutMs = cmd.bootTimeoutSec.coerceAtLeast(5) * 1000L,
-                    resendIntervalMs = cmd.wolResendIntervalSec.coerceAtLeast(1) * 1000L,
+                    resendIntervalMs = cmd.wolResendIntervalSec.coerceAtLeast(0) * 1000L,
                     resendWindowMs = cmd.wolResendWindowSec.coerceAtLeast(0) * 1000L,
                 ),
                 prober, clock,

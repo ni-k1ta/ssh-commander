@@ -74,6 +74,16 @@ class NetInfoTest {
     }
 
     @Test
+    fun localIp_ranges() {
+        listOf("192.168.1.11", "10.0.0.5", "172.16.0.1", "172.31.255.1", "100.100.1.2", "169.254.3.4")
+            .forEach { assertEquals(it, true, isLocalIp(it)) }
+        listOf("192.169.1.11", "172.32.0.1", "8.8.8.8", "100.128.0.1")
+            .forEach { assertEquals(it, false, isLocalIp(it)) }
+        assertNull(isLocalIp("nas.local"))
+        assertNull(isLocalIp("192.168.1"))
+    }
+
+    @Test
     fun serverNet_garbage() {
         assertNull(ServerNetParser.parse("ip: command not found", "1.2.3.4"))
     }

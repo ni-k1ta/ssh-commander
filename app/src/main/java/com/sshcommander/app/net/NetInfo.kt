@@ -35,6 +35,20 @@ fun ipToInt(ip: String): Int? {
     return r
 }
 
+/**
+ * Whether an IPv4 address belongs to a local/private range (RFC 1918, link-local, loopback,
+ * CGNAT 100.64/10 used by Tailscale and similar VPNs). Null for hostnames and incomplete input.
+ */
+fun isLocalIp(ip: String): Boolean? {
+    val v = ipToInt(ip) ?: return null
+    fun inNet(net: String, prefix: Int): Boolean {
+        val mask = if (prefix == 0) 0 else -1 shl (32 - prefix)
+        return (v and mask) == (ipToInt(net)!! and mask)
+    }
+    return inNet("10.0.0.0", 8) || inNet("172.16.0.0", 12) || inNet("192.168.0.0", 16) ||
+        inNet("169.254.0.0", 16) || inNet("127.0.0.0", 8) || inNet("100.64.0.0", 10)
+}
+
 fun intToIp(v: Int): String = "${v ushr 24 and 255}.${v ushr 16 and 255}.${v ushr 8 and 255}.${v and 255}"
 
 /** Сетевые данные сервера, полученные по SSH: интерфейс, MAC, broadcast. */

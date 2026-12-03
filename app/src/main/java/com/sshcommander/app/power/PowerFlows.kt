@@ -16,7 +16,7 @@ data class WakeConfig(
     val host: String,
     val port: Int = 22,
     val timeoutMs: Long = 240_000,
-    /** Повторная отправка magic packet: раз в [resendIntervalMs] в течение первых [resendWindowMs]. */
+    /** Повторная отправка magic packet: раз в [resendIntervalMs] в течение первых [resendWindowMs]. 0 — не повторять. */
     val resendIntervalMs: Long = 10_000,
     val resendWindowMs: Long = 60_000,
     val intervalMs: Long = 1_000,
@@ -118,7 +118,7 @@ object PowerFlows {
         var packets = 1
         private var next = intervalMs
         suspend fun maybe(sinceStart: Long) {
-            if (sinceStart < next || sinceStart >= windowMs) return
+            if (intervalMs <= 0 || sinceStart < next || sinceStart >= windowMs) return
             // ошибки повторной отправки не фатальны: первый пакет уже ушёл
             try { send(); packets++ } catch (e: CancellationException) { throw e } catch (_: Exception) {}
             while (next <= sinceStart) next += intervalMs
