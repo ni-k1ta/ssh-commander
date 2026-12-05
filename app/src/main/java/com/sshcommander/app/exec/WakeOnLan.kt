@@ -15,7 +15,7 @@ object WakeOnLan {
         return ByteArray(6) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
 
-    /** Отправляет magic packet: 6 байт 0xFF + 16 повторов MAC. */
+    /** Sends a magic packet: 6 bytes of 0xFF + 16 repeats of the MAC. */
     fun send(mac: String, broadcast: String, port: Int) {
         val macBytes = parseMac(mac)
         val data = ByteArray(6 + 16 * 6)

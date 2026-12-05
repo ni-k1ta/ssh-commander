@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerTest {
-    // команды в формате до v3.0: данные сервера записаны в самих командах, serverId нет
+    // commands in the pre-v3.0 format: server data stored in the commands themselves, no serverId
     private val wol = Command(
         name = "Включить", type = CommandType.WOL, mac = "AA:BB:CC:DD:EE:FF",
         broadcast = "192.168.1.255", host = "192.168.1.11", waitForBoot = true,
@@ -26,7 +26,7 @@ class ServerTest {
         assertEquals("AA:BB:CC:DD:EE:FF", s.mac)
         assertEquals("192.168.1.255", s.broadcast)
         assertTrue(commands.all { it.serverId == s.id })
-        // в команды скопированы данные сервера, своё у команд не тронуто
+        // server data is copied into the commands; the commands' own fields are untouched
         assertEquals("AA:BB:CC:DD:EE:FF", commands[1].mac)
         assertEquals("sudo poweroff", commands[1].script)
         assertEquals(WaitMode.SHUTDOWN, commands[1].waitMode)

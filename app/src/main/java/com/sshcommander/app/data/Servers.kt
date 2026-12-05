@@ -4,17 +4,17 @@ import com.sshcommander.app.power.HostProber
 import com.sshcommander.app.power.PowerAction
 import com.sshcommander.app.power.Probe
 
-/** Состояние сервера для индикатора и переключателя. */
+/** Server state for the indicator and the toggle. */
 enum class HostState { ONLINE, OFFLINE, UNKNOWN }
 
 /**
- * «Переключатель» сервера: пара команд «включить» (WoL с ожиданием) и «выключить» для одного адреса.
- * Тап по виджету/плитке проверяет, в сети ли сервер, и предлагает нужное действие.
+ * Server "toggle": a pair of commands, "power on" (WoL with waiting) and "shut down", for one address.
+ * A tap on the widget/tile checks whether the server is online and offers the right action.
  */
 data class ServerToggle(val host: String, val wake: Command?, val shutdown: Command?, val port: Int) {
     val label: String get() = host
 
-    /** Какое действие предложить для текущего состояния. */
+    /** Which action to offer for the current state. */
     fun actionFor(state: HostState): Command? = when (state) {
         HostState.ONLINE -> shutdown
         HostState.OFFLINE -> wake
@@ -22,7 +22,7 @@ data class ServerToggle(val host: String, val wake: Command?, val shutdown: Comm
     }
 
     companion object {
-        /** Все серверы, у которых есть хотя бы включение или выключение — в порядке списка команд. */
+        /** All servers that have at least a power-on or a shutdown, in command list order. */
         fun collect(commands: List<Command>): List<ServerToggle> {
             val hosts = LinkedHashMap<String, MutableList<Command>>()
             commands.forEach { c -> c.statusHost?.let { hosts.getOrPut(it.lowercase()) { mutableListOf() }.add(c) } }
@@ -40,8 +40,8 @@ data class ServerToggle(val host: String, val wake: Command?, val shutdown: Comm
 }
 
 /**
- * Быстрая проверка «в сети ли сервер» (~1–3 с): ping, при его отсутствии — открыт ли SSH-порт
- * (ICMP может быть закрыт файрволом), затем ещё один ping. Нет сети у телефона → UNKNOWN.
+ * Quick "is the server online" check (~1–3 s): ping, if no reply, whether the SSH port is open
+ * (ICMP may be blocked by a firewall), then one more ping. No network on the phone → UNKNOWN.
  */
 suspend fun probeHostState(prober: HostProber, host: String, port: Int): HostState {
     val first = prober.ping(host)

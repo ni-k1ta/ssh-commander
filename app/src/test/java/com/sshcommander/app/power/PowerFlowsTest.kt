@@ -14,13 +14,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Конечный автомат ожидания с фейковым «пингером» на виртуальном времени:
- * 180 секунд ожидания проходят мгновенно.
+ * Waiting state machine with a fake "pinger" on virtual time:
+ * 180 seconds of waiting pass instantly.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PowerFlowsTest {
 
-    /** Фейк: ответ ping задаётся функцией от виртуального времени (мс). */
+    /** Fake: the ping reply is a function of virtual time (ms). */
     private class FakeProber(
         private val now: () -> Long,
         private val pingDelayMs: Long = 0,
@@ -39,11 +39,11 @@ class PowerFlowsTest {
 
     private fun TestScope.clock(): () -> Long = { currentTime }
 
-    // ───────────── Выключение ─────────────
+    // ───────────── Shutdown ─────────────
 
     @Test
     fun shutdown_success_whenHostStopsAnswering() = runTest {
-        // хост гаснет через 10 с после команды
+        // the host goes down 10 s after the command
         val prober = FakeProber(clock()) { t -> if (t < 10_000) Probe.UP else Probe.DOWN }
         val states = mutableListOf<PowerState>()
         var sends = 0
@@ -53,7 +53,7 @@ class PowerFlowsTest {
         ) { states += it }
 
         assertTrue(r is PowerState.Succeeded)
-        // 5 проверок подряд без ответа: на 10, 11, 12, 13, 14 с
+        // 5 unanswered checks in a row: at 10, 11, 12, 13, 14 s
         assertEquals(14_000, (r as PowerState.Succeeded).elapsedMs)
         assertEquals(1, sends)
         assertEquals(PowerState.Sending, states.first())
@@ -65,7 +65,7 @@ class PowerFlowsTest {
 
     @Test
     fun shutdown_timeout_whenHostKeepsAnswering() = runTest {
-        // сервер «завис при выключении»: продолжает отвечать на ping
+        // the server "hung during shutdown": keeps answering ping
         val prober = FakeProber(clock()) { Probe.UP }
         val states = mutableListOf<PowerState>()
         val r = PowerFlows.shutdown(
@@ -85,7 +85,7 @@ class PowerFlowsTest {
 
     @Test
     fun shutdown_hostAnswersAgainAfterCommand_resetsStreak_thenTimesOut() = runTest {
-        // после команды хост пропал на 3 с и снова отвечает (например, перезагрузился/команда не сработала)
+        // after the command the host disappeared for 3 s and answers again (e.g. rebooted / the command did not work)
         val prober = FakeProber(clock()) { t -> if (t in 2_000 until 5_000) Probe.DOWN else Probe.UP }
         val states = mutableListOf<PowerState>()
         val r = PowerFlows.shutdown(
@@ -101,7 +101,7 @@ class PowerFlowsTest {
 
     @Test
     fun shutdown_unknownProbe_doesNotCountAsDown() = runTest {
-        // у телефона пропала сеть: проверки неудачны, но это не «хост выключен»
+        // the phone lost the network: checks fail, but that is not "host is off"
         val prober = FakeProber(clock()) { t -> if (t < 3_000) Probe.UP else Probe.UNKNOWN }
         val r = PowerFlows.shutdown(
             ShutdownConfig("h", timeoutMs = 20_000, missesRequired = 5), prober, clock(),
@@ -113,7 +113,7 @@ class PowerFlowsTest {
 
     @Test
     fun shutdown_slowPing_stillHonoursTimeout() = runTest {
-        // ping «висит» по 1 с (таймаут -W 1) — проверка раз в секунду, общий таймаут соблюдается
+        // ping "hangs" for 1 s each (timeout -W 1): one check per second, the overall timeout is respected
         val prober = FakeProber(clock(), pingDelayMs = 1_000) { Probe.UP }
         val r = PowerFlows.shutdown(
             ShutdownConfig("h", timeoutMs = 10_000, missesRequired = 5), prober, clock(),
@@ -162,8 +162,8 @@ class PowerFlowsTest {
 
         assertTrue(job.isCancelled)
         assertEquals(PowerState.Cancelled(commandSent = true), states.last())
-        assertEquals(pingsAtCancel, prober.pings) // после отмены проверок нет
-        assertEquals(1, sends) // команда не отправлялась повторно и не «откатывалась»
+        assertEquals(pingsAtCancel, prober.pings) // no checks after cancelling
+        assertEquals(1, sends) // the command was not resent and not "undone"
         assertTrue(PowerTexts.long(PowerAction.SHUTDOWN, states.last()).contains("уже была отправлена"))
     }
 
@@ -182,11 +182,11 @@ class PowerFlowsTest {
         assertEquals(PowerState.Cancelled(commandSent = false), states.last())
     }
 
-    // ───────────── Включение (WoL) ─────────────
+    // ───────────── Power-on (WoL) ─────────────
 
     @Test
     fun wake_success_afterPingThenPort() = runTest {
-        // ping появляется на 30 с, SSH открывается на 45 с
+        // ping appears at 30 s, SSH opens at 45 s
         val prober = FakeProber(clock(), tcp = { t -> t >= 45_000 }) { t -> if (t >= 30_000) Probe.UP else Probe.DOWN }
         val states = mutableListOf<PowerState>()
         var packets = 0
@@ -197,17 +197,17 @@ class PowerFlowsTest {
 
         assertTrue(r is PowerState.Succeeded)
         assertEquals(45_000, (r as PowerState.Succeeded).elapsedMs)
-        // повтор раз в 10 с, пока нет ping: 0, 10, 20 с → 3 пакета (на 30 с хост уже ответил)
+        // resend every 10 s while there is no ping: 0, 10, 20 s → 3 packets (at 30 s the host already answered)
         assertEquals(3, packets)
         val phases = states.filterIsInstance<PowerState.Waiting>().map { it.phase }.distinct()
         assertEquals(listOf(WaitPhase.WAIT_PING, WaitPhase.WAIT_PORT), phases)
-        // порт проверяется только после ответа на ping: с 30 по 45 с включительно
+        // the port is checked only after a ping reply: from 30 to 45 s inclusive
         assertEquals(16, prober.tcpChecks)
     }
 
     @Test
     fun wake_pingAloneIsNotSuccess() = runTest {
-        // ping есть, но SSH так и не открылся → таймаут в фазе ожидания порта
+        // ping works, but SSH never opened → timeout in the port waiting phase
         val prober = FakeProber(clock(), tcp = { false }) { Probe.UP }
         val r = PowerFlows.wake(WakeConfig("h", timeoutMs = 60_000), prober, clock(), sendPacket = {}) {}
         assertTrue(r is PowerState.TimedOut)
@@ -225,7 +225,7 @@ class PowerFlowsTest {
         ) {}
         assertTrue(r is PowerState.TimedOut)
         assertEquals(240_000, currentTime)
-        assertEquals(6, packets) // 0, 10, 20, 30, 40, 50 с
+        assertEquals(6, packets) // 0, 10, 20, 30, 40, 50 s
         assertEquals(0, prober.tcpChecks)
     }
 
@@ -262,7 +262,7 @@ class PowerFlowsTest {
         job.cancel()
         advanceTimeBy(120_000)
         assertEquals(PowerState.Cancelled(commandSent = true), states.last())
-        assertEquals(2, packets) // 0 и 10 с; после отмены повторов нет
+        assertEquals(2, packets) // 0 and 10 s; no resends after cancelling
     }
 }
 

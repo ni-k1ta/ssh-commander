@@ -4,10 +4,10 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * Проверка ключа сервера по принципу TOFU (trust on first use), как в OpenSSH known_hosts:
- * при первом подключении ключ запоминается, при следующих — сверяется.
- * Если ключ сменился (переустановка ОС… или подмена) — подключение прерывается с понятной ошибкой,
- * а «забыть» ключ можно на экране «SSH-ключ».
+ * Server key verification, TOFU (trust on first use), like OpenSSH known_hosts:
+ * the key is remembered on the first connection and compared on the following ones.
+ * If the key changed (OS reinstall… or spoofing), the connection is aborted with a clear error,
+ * and the key can be "forgotten" on the "SSH key" screen.
  */
 object KnownHosts {
     data class Entry(val hostPort: String, val type: String, val key: String, val fingerprint: String, val at: Long)
@@ -25,7 +25,7 @@ object KnownHosts {
     private fun prefs(): android.content.SharedPreferences? =
         appCtx?.getSharedPreferences("known_hosts", Context.MODE_PRIVATE)
 
-    /** Запомнить при первом подключении, сверить при следующих. */
+    /** Remember on the first connection, compare on the following ones. */
     fun verify(host: String, port: Int, type: String, key: String, fingerprint: String) {
         val p = prefs() ?: return
         val id = "${host.lowercase()}:$port"

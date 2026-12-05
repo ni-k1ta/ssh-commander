@@ -24,11 +24,11 @@ object SshRunner {
     private val SUDO_REGEX = Regex("(^|[\\s;&|(])sudo(?=\\s)")
 
     /**
-     * Фаза 1 выключения: подключиться, отправить команду и не ждать её завершения дольше [graceMs].
-     *  - ошибка подключения/аутентификации → исключение (это настоящая ошибка, её покажут);
-     *  - ненулевой код выхода в течение [graceMs] (например, sudo требует пароль) → Error;
-     *  - код 0, обрыв соединения или «ещё выполняется» после отправки → Sent:
-     *    sshd на выключаемом сервере рвёт соединение — это успех, а не ошибка.
+     * Shutdown phase 1: connect, send the command and wait for it no longer than [graceMs].
+     *  - connection/authentication error → exception (a real error, it is shown);
+     *  - non-zero exit code within [graceMs] (e.g. sudo wants a password) → Error;
+     *  - exit code 0, dropped connection or "still running" after sending → Sent:
+     *    sshd on a server that is shutting down drops the connection; that is success, not an error.
      */
     fun sendAndDetach(cmd: Command, key: SshKey?, graceMs: Long = 2_000): SendOutcome {
         val session = connect(cmd, key)
@@ -41,7 +41,7 @@ object SshRunner {
             val stdout = channel.inputStream
             val stderr = channel.errStream
             channel.connect(10_000)
-            // с этого момента команда отправлена: любой обрыв дальше — ожидаемое поведение выключения
+            // from here on the command is sent: any drop after this is expected shutdown behavior
             val out = ByteArrayOutputStream()
             try {
                 if (useSudoPw) {
@@ -92,7 +92,7 @@ object SshRunner {
         }
         session.timeout = 15_000
         session.connect(10_000)
-        // TOFU: ключ сервера запоминается при первом подключении и сверяется при следующих
+        // TOFU: the server key is remembered on the first connection and compared on the following ones
         try {
             val hk = session.hostKey
             KnownHosts.verify(cmd.host, cmd.sshPort, hk.type, hk.key, hk.getFingerPrint(jsch))
@@ -103,7 +103,7 @@ object SshRunner {
         return session
     }
 
-    /** Выполнить служебную команду и вернуть её вывод (stdout+stderr). Ненулевой код — исключение. */
+    /** Run a helper command and return its output (stdout+stderr). A non-zero exit code throws. */
     fun capture(cmd: Command, key: SshKey?, script: String, timeoutMs: Long = 20_000): String {
         val session = connect(cmd, key)
         try {
@@ -133,8 +133,8 @@ object SshRunner {
     }
 
     /**
-     * Установить открытый ключ приложения на сервер (как ssh-copy-id) через вход по паролю
-     * и проверить, что вход по ключу работает. Бросает исключение с причиной при неудаче.
+     * Install the app's public key on the server (like ssh-copy-id) using password login
+     * and check that key login works. Throws an exception with the reason on failure.
      */
     fun installKey(cmd: Command, key: SshKey) {
         require(cmd.authType == AuthType.PASSWORD) { "Нужен вход по паролю" }
@@ -161,7 +161,7 @@ object SshRunner {
 
         try {
             val useSudoPw = cmd.sudoWithPassword && cmd.sudoPassword.isNotEmpty()
-            // sudo -S читает пароль из stdin, -p '' убирает приглашение из вывода
+            // sudo -S reads the password from stdin, -p '' removes the prompt from the output
             val script = if (useSudoPw) cmd.script.replace(SUDO_REGEX, "$1sudo -S -p ''") else cmd.script
 
             val channel = session.openChannel("exec") as ChannelExec
@@ -230,7 +230,7 @@ object SshRunner {
         }
     }
 
-    /** Превращает исключения в понятные сообщения. */
+    /** Turns exceptions into readable messages. */
     fun describe(e: Throwable): String {
         val msg = e.message ?: e.javaClass.simpleName
         val cause = e.cause

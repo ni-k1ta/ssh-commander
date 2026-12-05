@@ -11,7 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 
-/** Единая точка запуска команды с отслеживанием состояния — для приложения, меню, ярлыков и виджетов. */
+/** Single entry point for running a command with state tracking: for the app, menu, shortcuts and widgets. */
 object PowerRunner {
 
     fun actionOf(cmd: Command): PowerAction = cmd.powerAction ?: PowerAction.PLAIN
@@ -64,7 +64,7 @@ object PowerRunner {
                 emit = emit,
             )
             PowerAction.PLAIN -> {
-                // обычная команда: поведение прежнее (Executor.run), только с общей моделью состояний
+                // plain command: same behavior as before (Executor.run), only with the shared state model
                 emit(PowerState.Sending)
                 val start = clock()
                 val r = try {

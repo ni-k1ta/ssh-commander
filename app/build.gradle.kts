@@ -12,14 +12,14 @@ android {
         applicationId = "com.sshcommander.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "3.1.1"
+        versionCode = 10
+        versionName = "3.2.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Подписываем debug-ключом, чтобы release-APK можно было сразу поставить
+            // Signed with the debug key so the release APK can be installed right away
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -32,6 +32,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

@@ -37,7 +37,7 @@ private sealed interface Screen {
     data class Key(val back: Screen = List) : Screen
     data object Settings : Screen
     data object Servers : Screen
-    /** [from] — редактор команды, из которого открыт сервер (туда и вернёмся). */
+    /** [from]: the command editor the server was opened from (we return there). */
     data class ServerEdit(val server: Server, val isNew: Boolean, val from: Edit? = null) : Screen
 }
 
@@ -65,7 +65,7 @@ private fun App() {
             commands = commands,
             servers = servers,
             onAdd = { template ->
-                // единственный сервер выбираем сразу; если их несколько — выбор за пользователем
+                // a single server is selected right away; with several, the user chooses
                 val c = template ?: Command()
                 screen = Screen.Edit(servers.singleOrNull()?.applyTo(c) ?: c, isNew = true)
             },
@@ -120,20 +120,20 @@ private fun App() {
                 usedBy = commands.filter { it.serverId == s.server.id },
                 onSave = { srv ->
                     saveServer(srv)
-                    // вернулись в редактор команды — сервер выбран в ней, его данные подставлены
+                    // back in the command editor: the server is selected there and its data filled in
                     screen = s.from?.let { it.copy(command = srv.applyTo(it.command)) } ?: Screen.Servers
                 },
                 onDelete = {
                     save(servers.filter { it.id != s.server.id }, commands.filter { it.serverId != s.server.id })
                     screen = when {
                         s.from == null -> Screen.Servers
-                        // новая команда остаётся без сервера; существующая удалена вместе с ним
+                        // a new command stays without a server; an existing one was deleted together with it
                         s.from.isNew -> s.from.copy(command = s.from.command.copy(serverId = ""))
                         else -> Screen.List
                     }
                 },
                 onOpenKey = { draft -> screen = Screen.Key(back = s.copy(server = draft)) },
-                // ключ установлен на сервере, пароль там больше не работает — сохраняем сразу
+                // the key is installed on the server and the password no longer works there, so save right away
                 onKeyInstalled = { srv -> if (!s.isNew) saveServer(srv) },
                 onBack = { screen = back },
             )

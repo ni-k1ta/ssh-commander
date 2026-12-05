@@ -3,7 +3,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Ожидание выключения/включения в foreground-сервисе с уведомлением -->
+    <!-- Waiting for shutdown/power-on runs in a foreground service with a notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -27,7 +27,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Всплывающее меню поверх рабочего стола (виджет и ярлыки) -->
+        <!-- Popup menu over the home screen (widget and shortcuts) -->
         <activity
             android:name=".QuickMenuActivity"
             android:exported="false"
@@ -35,7 +35,7 @@
             android:taskAffinity=""
             android:theme="@style/Theme.SSHCommander.Transparent" />
 
-        <!-- Выбор команды для виджета -->
+        <!-- Picking a command for a widget -->
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
@@ -72,7 +72,7 @@
                 android:value="@string/fgs_subtype" />
         </service>
 
-        <!-- Плитка «Сервер» в шторке быстрых настроек -->
+        <!-- "Server" tile in the Quick Settings shade -->
         <service
             android:name=".tile.ServerTileService"
             android:exported="true"

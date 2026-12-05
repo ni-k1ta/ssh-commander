@@ -1,6 +1,6 @@
 package com.sshcommander.app.net
 
-/** IPv4-подсеть телефона: какие адреса сканировать и какой у неё broadcast. */
+/** The phone's IPv4 subnet: which addresses to scan and what its broadcast is. */
 data class Subnet(val address: Int, val prefix: Int) {
     private val mask: Int get() = if (prefix == 0) 0 else (-1 shl (32 - prefix))
     val network: Int get() = address and mask
@@ -9,8 +9,8 @@ data class Subnet(val address: Int, val prefix: Int) {
     val broadcastText: String get() = intToIp(broadcast)
 
     /**
-     * Адреса для сканирования (без своего, сети и broadcast).
-     * Слишком большие сети (< /22) не перебираем целиком — только /24 вокруг телефона.
+     * Addresses to scan (excluding our own, the network and broadcast).
+     * Networks that are too large (< /22) are not scanned entirely, only the /24 around the phone.
      */
     fun scanTargets(): List<String> {
         val s = if (prefix < 22) Subnet(address, 24) else this
@@ -51,13 +51,13 @@ fun isLocalIp(ip: String): Boolean? {
 
 fun intToIp(v: Int): String = "${v ushr 24 and 255}.${v ushr 16 and 255}.${v ushr 8 and 255}.${v and 255}"
 
-/** Сетевые данные сервера, полученные по SSH: интерфейс, MAC, broadcast. */
+/** Server network data fetched over SSH: interface, MAC, broadcast. */
 data class ServerNet(val iface: String, val mac: String, val broadcast: String?)
 
 /**
- * Разбор вывода команды [SERVER_NET_SCRIPT]: `ip -o -4 addr`, `ip -o link`, `ip -o -4 route show default`,
- * разделённых строкой «---». Интерфейс ищем по IP, к которому подключались; если не нашёлся
- * (подключались по имени или через NAT) — берём интерфейс маршрута по умолчанию.
+ * Parses the output of [SERVER_NET_SCRIPT]: `ip -o -4 addr`, `ip -o link`, `ip -o -4 route show default`,
+ * separated by a "---" line. The interface is found by the IP we connected to; if it is not found
+ * (connected by name or through NAT), the default route's interface is used.
  */
 object ServerNetParser {
     const val SERVER_NET_SCRIPT =

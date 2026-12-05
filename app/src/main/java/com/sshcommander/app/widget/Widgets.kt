@@ -32,11 +32,11 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * Отрисовка виджетов. Режимы:
- *  - одна команда: тап — запуск через [PowerService] (или окно подтверждения), статус и ✕ на виджете;
- *  - переключатель сервера: показывает «в сети / выключен», тап — свежая проверка и нужное действие;
- *  - меню всех команд (как в v1.0).
- * Сам виджет никакой работы не делает — только показывает состояние.
+ * Widget rendering. Modes:
+ *  - single command: a tap runs it through [PowerService] (or the confirmation window), status and ✕ on the widget;
+ *  - server toggle: shows "online / off", a tap does a fresh check and offers the right action;
+ *  - menu of all commands (as in v1.0).
+ * The widget itself does no work, it only shows state.
  */
 object Widgets {
     private const val MENU = ""
@@ -77,7 +77,7 @@ object Widgets {
     private fun ids(ctx: Context): IntArray =
         AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, CommandsWidget::class.java))
 
-    /** Адреса серверов, показанных переключателями (для фоновой проверки). */
+    /** Addresses of servers shown by toggles (for the background check). */
     fun toggleHosts(ctx: Context): Set<String> =
         ids(ctx).toList().mapNotNull { (binding(ctx, it) as? Binding.Toggle)?.host }.toSet()
 
@@ -129,13 +129,13 @@ object Widgets {
         setStatus(views, status, e?.ok, e?.active == true)
         when {
             e?.active == true -> {
-                // идёт выполнение: тап — подробности, ✕ — отменить ожидание
+                // running: a tap shows details, ✕ cancels waiting
                 views.setViewVisibility(R.id.widget_cancel, View.VISIBLE)
                 views.setOnClickPendingIntent(R.id.widget_cancel, PowerService.cancelIntent(ctx, cmd.id))
                 views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
             }
             AppSettings.needsConfirm(cmd) -> {
-                // с подтверждением: окно спросит «Выполнить?»
+                // with confirmation: the window asks "Run?"
                 views.setViewVisibility(R.id.widget_cancel, View.GONE)
                 views.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, widgetId, Shortcuts.runIntent(ctx, cmd.id)))
             }
@@ -154,7 +154,7 @@ object Widgets {
 
     private fun renderToggle(ctx: Context, views: RemoteViews, widgetId: Int, host: String, commands: List<Command>) {
         val toggle = ServerToggle.find(commands, host)
-        // проверка статуса отключена — состояние не показываем
+        // status checks are off: do not show the state
         val status = if (AppSettings.statusMode(ctx).show) HostStatus.get(ctx, host) else null
         val entries = PowerJobs.entries.value
         val active = listOfNotNull(toggle?.wake, toggle?.shutdown).mapNotNull { entries[it.id] }.firstOrNull { it.active }
@@ -211,7 +211,7 @@ object Widgets {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    // ── Фоновая проверка статуса для переключателей: Android даёт не чаще раза в ~15 минут ──
+    // ── Background status check for toggles: Android allows it at most every ~15 minutes ──
 
     private const val WORK = "host_status"
 

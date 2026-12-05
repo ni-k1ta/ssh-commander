@@ -13,9 +13,9 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
 /**
- * Последнее известное состояние серверов (в сети / выключен) по адресу.
- * Обновляется: проверками в приложении, по тапу на переключатель, фоновой проверкой
- * виджетов (раз в ~15 мин) и итогами выключения/включения.
+ * Last known state of servers (online / off) by address.
+ * Updated by checks in the app, by a tap on the toggle, by the background check
+ * for widgets (every ~15 min) and by the results of shutdown/power-on.
  */
 object HostStatus {
     data class Info(val state: HostState, val at: Long)

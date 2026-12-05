@@ -18,18 +18,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Поиск SSH-серверов в локальной сети: перебор адресов подсети телефона с попыткой
- * подключиться к порту 22. Ищем именно SSH (а не «все устройства»), чтобы в списке были
- * машины, которыми можно управлять. Вместе с адресом читаем баннер SSH
- * (например «OpenSSH_9.6p1 Ubuntu») и имя хоста из обратного DNS.
+ * Finding SSH servers on the local network: tries every address of the phone's subnet
+ * on port 22. It looks for SSH specifically (not "all devices") so that the list shows
+ * machines that can be controlled. Along with the address it reads the SSH banner
+ * (e.g. "OpenSSH_9.6p1 Ubuntu") and the host name from reverse DNS.
  *
- * MAC сканер не узнает: с Android 10 приложениям закрыта ARP-таблица. MAC берётся
- * с самого сервера по SSH (кнопка «Получить с сервера»).
+ * The scanner cannot learn the MAC: since Android 10 the ARP table is closed to apps. The MAC is read
+ * from the server itself over SSH (the "Get from the server" button).
  */
 object NetScanner {
     data class Found(val ip: String, val port: Int, val banner: String?, val hostname: String?)
 
-    /** Подсеть текущей (Wi-Fi/Ethernet) сети телефона. */
+    /** Subnet of the phone's current (Wi-Fi/Ethernet) network. */
     fun currentSubnet(ctx: Context): Subnet? {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return null
         val net = cm.activeNetwork ?: return null
@@ -66,7 +66,7 @@ object NetScanner {
         }.awaitAll()
     }
 
-    /** null — порт закрыт; "" — открыт, но баннер не пришёл. */
+    /** null: the port is closed; "": open, but no banner arrived. */
     private fun probe(ip: String, port: Int, timeoutMs: Int): String? = try {
         Socket().use { s ->
             s.connect(InetSocketAddress(ip, port), timeoutMs)

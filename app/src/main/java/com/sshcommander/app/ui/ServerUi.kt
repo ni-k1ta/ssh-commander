@@ -73,7 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ───────────────────────────── Список серверов ─────────────────────────────
+// ───────────────────────────── Server list ─────────────────────────────
 
 @Composable
 fun ServersScreen(
@@ -129,9 +129,9 @@ fun ServersScreen(
     }
 }
 
-// ───────────────────────────── Выбор сервера в команде ─────────────────────────────
+// ───────────────────────────── Server picker in a command ─────────────────────────────
 
-/** Поле «Сервер» в редакторе команды: выбранный сервер, список для смены, «Изменить» и «Новый сервер». */
+/** "Server" field in the command editor: the selected server, a list to change it, "Edit" and "New server". */
 @Composable
 fun ServerPicker(
     servers: List<Server>,
@@ -189,7 +189,7 @@ fun ServerPicker(
     }
 }
 
-/** Предупреждение о недостающих данных сервера с переходом в его настройки. */
+/** Warning about missing server data with a link to its settings. */
 @Composable
 fun ServerWarning(text: String, onEditServer: () -> Unit) {
     Column {
@@ -198,7 +198,7 @@ fun ServerWarning(text: String, onEditServer: () -> Unit) {
     }
 }
 
-// ───────────────────────────── Редактор сервера ─────────────────────────────
+// ───────────────────────────── Server editor ─────────────────────────────
 
 private fun validateServer(s: Server): String? = when {
     s.host.isBlank() && s.mac.isBlank() -> "Укажите IP-адрес или MAC-адрес сервера"
@@ -225,7 +225,7 @@ fun ServerEditScreen(
     var scanning by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showPw by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf<String?>(null) } // какая SSH-операция идёт
+    var busy by remember { mutableStateOf<String?>(null) } // which SSH operation is running
     var sshMsg by remember { mutableStateOf<String?>(null) }
     var macMsg by remember { mutableStateOf<String?>(null) }
     val error = validateServer(d.normalized())
@@ -258,7 +258,7 @@ fun ServerEditScreen(
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
 
-            // ── адрес
+            // ── address
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 IpField(
                     d.host, { d = d.copy(host = it) }, label = "IP сервера",
@@ -275,7 +275,7 @@ fun ServerEditScreen(
             }
             Hint("🔍 — найти сервер в локальной сети. IP нужен для SSH-команд, для проверки «в сети» и чтобы дождаться включения.")
 
-            // ── вход по SSH
+            // ── SSH login
             SectionTitle("Вход по SSH")
             Hint("Нужен для SSH-команд и чтобы получить MAC с сервера. Если сервер только включаете по Wake-on-LAN — можно не заполнять.")
             OutlinedTextField(
@@ -304,7 +304,7 @@ fun ServerEditScreen(
                         trailingIcon = { TextButton(onClick = { showPw = !showPw }) { Text(if (showPw) "Скрыть" else "Показать") } },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    // как ssh-copy-id: один раз входим по паролю, ставим ключ, проверяем вход по ключу
+                    // like ssh-copy-id: log in with the password once, install the key, check key login
                     OutlinedButton(
                         enabled = busy == null && canSsh && d.password.isNotEmpty(),
                         onClick = {
@@ -414,7 +414,7 @@ fun ServerEditScreen(
                 d = d.copy(
                     host = f.ip,
                     sshPort = f.port,
-                    // broadcast по умолчанию заменяем на broadcast своей подсети — надёжнее для WoL
+                    // replace the default broadcast with our subnet's broadcast: more reliable for WoL
                     broadcast = if (d.broadcast.isBlank() || d.broadcast == "255.255.255.255") subnet.broadcastText else d.broadcast,
                 )
             },

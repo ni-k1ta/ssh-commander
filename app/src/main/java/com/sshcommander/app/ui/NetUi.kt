@@ -33,8 +33,8 @@ import com.sshcommander.app.net.NetScanner
 import com.sshcommander.app.net.Subnet
 
 /**
- * Поле с форматированием на лету ([InputFormat]): разделители ставятся сами,
- * курсор после форматирования — в конце.
+ * Field with on-the-fly formatting ([InputFormat]): separators are inserted automatically,
+ * the cursor ends up at the end after formatting.
  */
 @Composable
 private fun FormattedField(
@@ -49,7 +49,7 @@ private fun FormattedField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    if (tfv.text != value) tfv = TextFieldValue(value, TextRange(value.length)) // изменили снаружи
+    if (tfv.text != value) tfv = TextFieldValue(value, TextRange(value.length)) // changed from outside
     OutlinedTextField(
         tfv,
         { input ->
@@ -95,7 +95,7 @@ fun IpField(
     trailing = trailing,
 )
 
-/** Поиск SSH-серверов в локальной сети. [onPick] получает найденный сервер и подсеть (для broadcast). */
+/** Finding SSH servers on the local network. [onPick] receives the found server and the subnet (for broadcast). */
 @Composable
 fun ScanDialog(onPick: (NetScanner.Found, Subnet) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current

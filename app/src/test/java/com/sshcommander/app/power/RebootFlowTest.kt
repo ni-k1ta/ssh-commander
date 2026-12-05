@@ -25,7 +25,7 @@ class RebootFlowTest {
 
     @Test
     fun reboot_success_downThenUp() = runTest {
-        // гаснет на 5 с, ping снова на 40 с, SSH на 50 с
+        // goes down at 5 s, ping again at 40 s, SSH at 50 s
         val prober = Fake({ currentTime }, tcp = { it >= 50_000 }) { t -> if (t in 5_000 until 40_000) Probe.DOWN else Probe.UP }
         val states = mutableListOf<PowerState>()
         val r = PowerFlows.reboot(RebootConfig("h", missesRequired = 5), prober, { currentTime }, send = { SendOutcome.Sent() }) { states += it }
@@ -70,15 +70,15 @@ class RebootFlowTest {
         assertEquals(PowerState.Cancelled(commandSent = true), states.last())
     }
 
-    // ───── быстрая проверка «в сети ли сервер» ─────
+    // ───── quick "is the server online" check ─────
 
     @Test
     fun probeHostState_cases() = runTest {
         assertEquals(HostState.ONLINE, probeHostState(Fake({ 0 }) { Probe.UP }, "h", 22))
-        // ICMP закрыт файрволом, но SSH открыт — сервер в сети
+        // ICMP blocked by a firewall, but SSH is open: the server is online
         assertEquals(HostState.ONLINE, probeHostState(Fake({ 0 }, tcp = { true }) { Probe.DOWN }, "h", 22))
         assertEquals(HostState.OFFLINE, probeHostState(Fake({ 0 }) { Probe.DOWN }, "h", 22))
-        // у телефона нет сети — не «выключен», а «неизвестно»
+        // the phone has no network: not "off" but "unknown"
         assertEquals(HostState.UNKNOWN, probeHostState(Fake({ 0 }) { Probe.UNKNOWN }, "h", 22))
     }
 }

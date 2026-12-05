@@ -36,7 +36,7 @@ import java.util.Locale
 import com.sshcommander.app.power.PowerJobs
 import com.sshcommander.app.power.PowerService
 
-/** Текущее/последнее состояние действия по id команды (живое, из общего реестра). */
+/** Current/last action state by command id (live, from the shared registry). */
 @Composable
 fun rememberPowerEntries(): Map<String, PowerJobs.Entry> {
     val ctx = LocalContext.current
@@ -46,8 +46,8 @@ fun rememberPowerEntries(): Map<String, PowerJobs.Entry> {
 }
 
 /**
- * Запуск действия с ожиданием: через PowerService (общий путь с виджетами).
- * На Android 13+ заодно один раз спрашиваем разрешение на уведомления — в них прогресс и итог.
+ * Starting an action with waiting: through PowerService (the same path as widgets).
+ * On Android 13+ it also asks once for the notification permission: progress and results go there.
  */
 @Composable
 fun rememberPowerStarter(): (Command) -> Boolean {
@@ -65,7 +65,7 @@ fun rememberPowerStarter(): (Command) -> Boolean {
     }
 }
 
-/** «Выполнить?» — для команд с флагом подтверждения (защита от случайного тапа). */
+/** "Run?" for commands with the confirmation flag (guard against an accidental tap). */
 @Composable
 fun ConfirmRunDialog(c: Command, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val text = when (c.powerAction) {
@@ -83,7 +83,7 @@ fun ConfirmRunDialog(c: Command, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-/** Индикатор «● в сети / ● выключен» с временем последней проверки. */
+/** "● online / ● off" indicator with the time of the last check. */
 @Composable
 fun HostStateText(info: HostStatus.Info?, long: Boolean = false) {
     val (text, color) = when (info?.state) {
@@ -101,7 +101,7 @@ fun HostStateText(info: HostStatus.Info?, long: Boolean = false) {
     )
 }
 
-/** Карточка состояния: текст, прогресс ожидания и кнопка «Отменить ожидание». */
+/** Status card: text, waiting progress and a "Cancel waiting" button. */
 @Composable
 fun PowerStatusCard(e: PowerJobs.Entry, modifier: Modifier = Modifier, title: String? = null, onCancel: () -> Unit) {
     val color = when {

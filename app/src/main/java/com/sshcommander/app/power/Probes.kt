@@ -6,28 +6,28 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 
-/** Проверка доступности хоста. Заменяемая — в тестах подставляется фейк. */
+/** Host reachability check. Replaceable: tests substitute a fake. */
 interface HostProber {
-    /** ICMP-проверка: отвечает ли хост вообще. Должна укладываться примерно в секунду. */
+    /** ICMP check: whether the host answers at all. Should take about a second. */
     suspend fun ping(host: String): Probe
 
-    /** Открыт ли TCP-порт (для «SSH доступен»). */
+    /** Whether a TCP port is open (for "SSH available"). */
     suspend fun tcpOpen(host: String, port: Int): Boolean
 }
 
 /**
- * Реальная проверка через системную утилиту `ping` (ProcessBuilder).
+ * Real check through the system `ping` utility (ProcessBuilder).
  *
- * Почему так, а не InetAddress.isReachable():
- *  - isReachable без root на многих прошивках не может отправить ICMP и молча откатывается
- *    на TCP-соединение с портом 7 (echo). Тогда «недоступен» значит лишь «порт 7 закрыт»,
- *    и выключенный хост неотличим от включённого с файрволом — для нас это неприемлемо;
- *  - она не различает «нет ответа» и «у телефона нет сети» — обе ситуации дают false;
- *  - системный /system/bin/ping (iputils) есть на всех версиях Android, работает без root
- *    (через ICMP datagram-сокеты / setuid) и даёт однозначные коды выхода:
- *      0 — ответ получен (UP), 1 — ответа нет (DOWN), иное — ошибка (UNKNOWN: нет сети и т. п.).
- *    UNKNOWN не засчитывается как «не ответил», поэтому потеря Wi-Fi на телефоне
- *    не превратится в ложное «сервер выключен».
+ * Why this and not InetAddress.isReachable():
+ *  - without root, isReachable on many firmwares cannot send ICMP and silently falls back
+ *    to a TCP connection to port 7 (echo). Then "unreachable" only means "port 7 is closed",
+ *    and a powered-off host is indistinguishable from a powered-on one with a firewall, which is unacceptable here;
+ *  - it cannot tell "no reply" from "the phone has no network": both give false;
+ *  - the system /system/bin/ping (iputils) exists on all Android versions, works without root
+ *    (via ICMP datagram sockets / setuid) and has unambiguous exit codes:
+ *      0: reply received (UP), 1: no reply (DOWN), other: error (UNKNOWN: no network, etc.).
+ *    UNKNOWN is not counted as "did not answer", so losing Wi-Fi on the phone
+ *    never turns into a false "server is off".
  */
 class SystemPingProber(
     private val pingBinary: String = "ping",
@@ -44,7 +44,7 @@ class SystemPingProber(
             return@runInterruptible Probe.UNKNOWN
         }
         try {
-            // вывод не нужен, но буфер надо вычитать, чтобы процесс не повис на записи
+            // the output is not needed, but the buffer must be drained so the process does not block on write
             Thread { runCatching { process.inputStream.use { it.readBytes() } } }.start()
             if (!process.waitFor(pingTimeoutSec + 2L, TimeUnit.SECONDS)) return@runInterruptible Probe.UNKNOWN
             when (process.exitValue()) {

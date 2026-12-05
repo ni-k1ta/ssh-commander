@@ -12,7 +12,7 @@ class NetInfoTest {
         val s = Subnet.parse("192.168.0.42", 24)!!
         assertEquals("192.168.0.255", s.broadcastText)
         val t = s.scanTargets()
-        assertEquals(253, t.size) // 254 адреса минус свой
+        assertEquals(253, t.size) // 254 addresses minus our own
         assertEquals("192.168.0.1", t.first())
         assertEquals("192.168.0.254", t.last())
         assertTrue("192.168.0.42" !in t)

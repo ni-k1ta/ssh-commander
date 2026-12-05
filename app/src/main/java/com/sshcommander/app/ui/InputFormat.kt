@@ -1,13 +1,13 @@
 package com.sshcommander.app.ui
 
 /**
- * Помощники ввода: MAC и IP форматируются на лету, разделители ставятся сами,
- * и ввод «перескакивает» в следующую секцию. Чистые функции — покрыты тестами.
+ * Input helpers: MAC and IP are formatted on the fly, separators are inserted automatically,
+ * and input "jumps" to the next section. Pure functions, covered by tests.
  */
 object InputFormat {
     private val HEX = Regex("[^0-9A-Fa-f]")
 
-    /** MAC: только hex, двоеточия сами, верхний регистр; вставка в любом формате приводится к AA:BB:… */
+    /** MAC: hex only, colons inserted automatically, upper case; a paste in any format becomes AA:BB:… */
     fun mac(prev: String, input: String): String {
         val hex = input.replace(HEX, "").take(12).uppercase()
         var s = hex.chunked(2).joinToString(":")
@@ -17,9 +17,9 @@ object InputFormat {
     }
 
     /**
-     * IP: цифры по секциям, точка ставится сама, когда секция заполнена (3 цифры или дальше уже >255);
-     * запятая = точка (на цифровых клавиатурах Android точки часто нет).
-     * Если введены буквы — это имя хоста, его не трогаем.
+     * IP: digits by section, the dot is inserted when a section is full (3 digits or the next one would be >255);
+     * a comma = a dot (Android numeric keyboards often have no dot).
+     * If letters are typed, it is a host name and is left alone.
      */
     fun ip(prev: String, input: String): String {
         if (input.any { it.isLetter() }) return input.trim()
@@ -43,7 +43,7 @@ object InputFormat {
         return s
     }
 
-    /** Секцию дальше не продолжить: 3 цифры, «0» или следующая цифра даст >255. */
+    /** The section cannot continue: 3 digits, "0", or the next digit would give >255. */
     private fun complete(seg: CharSequence): Boolean =
         seg.length >= 3 || seg.toString() == "0" || seg.toString().toInt() * 10 > 255
 

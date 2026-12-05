@@ -1,23 +1,23 @@
 package com.sshcommander.app.power
 
 /**
- * Общая модель состояний для «выключить» и «включить» (и для обычных команд, запущенных из виджета).
+ * Shared state model for "shut down" and "power on" (and for plain commands started from a widget).
  *
  *   Sending → Waiting → Succeeded | Failed | TimedOut | Cancelled
  *
- * Чистый Kotlin без Android — используется и приложением, и виджетами, и тестами.
+ * Pure Kotlin without Android: used by the app, the widgets and the tests.
  */
 enum class PowerAction { SHUTDOWN, REBOOT, WAKE, PLAIN }
 
-/** Результат одной проверки хоста. UNKNOWN — проверить не удалось (нет сети, ping не запустился). */
+/** Result of one host check. UNKNOWN: the check failed (no network, ping did not start). */
 enum class Probe { UP, DOWN, UNKNOWN }
 
 enum class WaitPhase {
-    /** Выключение: ждём, пока хост перестанет отвечать на ping. */
+    /** Shutdown: waiting for the host to stop answering ping. */
     HOST_GOING_DOWN,
-    /** Включение: ждём первого ответа на ping. */
+    /** Power-on: waiting for the first ping reply. */
     WAIT_PING,
-    /** Включение: ping есть, ждём открытия TCP-порта SSH. */
+    /** Power-on: ping works, waiting for the SSH TCP port to open. */
     WAIT_PORT,
 }
 
@@ -31,12 +31,12 @@ sealed interface PowerState {
         val phase: WaitPhase,
         val elapsedMs: Long,
         val timeoutMs: Long,
-        /** Сколько проверок подряд хост не ответил (для выключения). */
+        /** How many checks in a row the host did not answer (for shutdown). */
         val missesInRow: Int = 0,
         val missesRequired: Int = 0,
         val checks: Int = 0,
         val lastProbe: Probe? = null,
-        /** Сколько magic-пакетов отправлено (для включения). */
+        /** How many magic packets were sent (for power-on). */
         val packetsSent: Int = 0,
         val port: Int = 22,
     ) : PowerState
@@ -54,15 +54,15 @@ sealed interface PowerState {
         val port: Int = 22,
     ) : PowerState
 
-    /** [commandSent] — команда/пакет уже ушли; отмена их не откатывает. */
+    /** [commandSent]: the command/packet has already gone out; cancelling does not undo it. */
     data class Cancelled(val commandSent: Boolean) : PowerState
 }
 
-/** Тексты для UI, виджета и уведомлений — в одном месте. */
+/** Texts for the UI, the widget and notifications, in one place. */
 object PowerTexts {
     private fun sec(ms: Long) = ms / 1000
 
-    /** Подробный текст (приложение, уведомление). */
+    /** Detailed text (app, notification). */
     fun long(action: PowerAction, s: PowerState): String = when (s) {
         PowerState.Sending -> when (action) {
             PowerAction.SHUTDOWN -> "Отправка команды выключения…"
@@ -84,7 +84,7 @@ object PowerTexts {
             else "Отменено"
     }
 
-    /** Короткий текст для маленького виджета. */
+    /** Short text for a small widget. */
     fun short(action: PowerAction, s: PowerState): String = when (s) {
         PowerState.Sending -> "Отправка…"
         is PowerState.Waiting -> when (s.phase) {

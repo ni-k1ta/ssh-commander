@@ -29,14 +29,14 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Foreground-сервис, в котором идёт ожидание выключения/включения.
+ * Foreground service in which waiting for shutdown/power-on runs.
  *
- * Почему сервис: ожидание длится до нескольких минут и запускается в т. ч. из виджета,
- * когда приложение не на экране. AppWidgetProvider/BroadcastReceiver живут ~10 с,
- * а WorkManager не гарантирует немедленный старт и не подходит для живого прогресса раз в секунду.
- * Короткий foreground-сервис с уведомлением (прогресс + «Отменить») — штатный способ
- * для начатой пользователем работы; старт из виджета разрешён системой и на Android 12+
- * (нажатие на виджет — исключение из запрета на запуск FGS из фона).
+ * Why a service: waiting lasts up to several minutes and is also started from a widget
+ * when the app is not on screen. AppWidgetProvider/BroadcastReceiver live ~10 s,
+ * and WorkManager does not guarantee an immediate start and does not suit live progress every second.
+ * A short foreground service with a notification (progress + "Cancel") is the standard way
+ * for work started by the user; starting it from a widget is allowed by the system on Android 12+ too
+ * (a widget tap is an exemption from the background FGS start restriction).
  */
 class PowerService : Service() {
 
@@ -57,7 +57,7 @@ class PowerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // startForeground обязателен после каждого startForegroundService — вызываем сразу
+        // startForeground is required after every startForegroundService, so call it right away
         goForeground()
         val cmd = intent?.let { resolve(it) }
         if (cmd != null && PowerJobs.launch(scope, this, cmd, ::onFinished)) {
@@ -146,7 +146,7 @@ class PowerService : Service() {
 
         private fun resultId(id: String) = 1000 + (id.hashCode() and 0xFFFF)
 
-        /** Запуск из приложения (передаём саму команду — в т. ч. несохранённый черновик). */
+        /** Start from the app (the command itself is passed, including an unsaved draft). */
         fun start(ctx: Context, cmd: Command): Boolean = startIntent(
             ctx, Intent(ctx, PowerService::class.java).putExtra(EXTRA_ID, cmd.id).putExtra(EXTRA_JSON, cmd.toJson().toString())
         )
@@ -190,10 +190,10 @@ class PowerService : Service() {
     }
 }
 
-/** «Отменить» из уведомления и виджета: прекращает ожидание, команду не откатывает. */
+/** "Cancel" from the notification and the widget: stops waiting, does not undo the command. */
 class PowerCancelReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getStringExtra(PowerService.EXTRA_ID) ?: return
-        if (!PowerJobs.cancel(id)) Widgets.updateAll(ctx) // процесс перезапускался — просто обновим вид
+        if (!PowerJobs.cancel(id)) Widgets.updateAll(ctx) // the process was restarted: just refresh the views
     }
 }

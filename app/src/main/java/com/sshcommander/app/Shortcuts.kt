@@ -13,9 +13,9 @@ import androidx.core.graphics.drawable.IconCompat
 import com.sshcommander.app.data.Command
 
 /**
- * Ярлыки приложения:
- *  - динамические (появляются при долгом нажатии на иконку приложения);
- *  - закреплённые (отдельная иконка на рабочем столе, запуск в один тап).
+ * App shortcuts:
+ *  - dynamic (appear on a long press on the app icon);
+ *  - pinned (a separate icon on the home screen, one-tap launch).
  */
 object Shortcuts {
     const val ACTION_RUN = "com.sshcommander.app.RUN"
@@ -41,7 +41,7 @@ object Shortcuts {
             ShortcutManagerCompat.setDynamicShortcuts(
                 ctx, list.take(max).mapIndexed { i, c -> info(ctx, c, i) }
             )
-            // обновить уже закреплённые ярлыки (название/иконка) и отключить удалённые
+            // update already pinned shortcuts (name/icon) and disable deleted ones
             val ids = list.map { it.id }.toSet()
             val pinned = ShortcutManagerCompat.getShortcuts(ctx, ShortcutManagerCompat.FLAG_MATCH_PINNED)
             val stale = pinned.map { it.id }.filter { it !in ids }
@@ -58,7 +58,7 @@ object Shortcuts {
         ShortcutManagerCompat.requestPinShortcut(ctx, info(ctx, c), null)
     }
 
-    /** Иконка 108dp для adaptive icon: цветной фон + белый значок в безопасной зоне. */
+    /** 108dp icon for an adaptive icon: colored background + white glyph in the safe zone. */
     private fun iconBitmap(ctx: Context, c: Command): Bitmap {
         val density = ctx.resources.displayMetrics.density
         val size = (108 * density).toInt()

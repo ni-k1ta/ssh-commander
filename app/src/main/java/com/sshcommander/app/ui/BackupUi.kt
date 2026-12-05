@@ -38,7 +38,7 @@ import java.util.Locale
 
 enum class BackupAction { EXPORT, IMPORT }
 
-/** Экспорт в файл / импорт из файла (через системный выбор файла — разрешения не нужны). */
+/** Export to a file / import from a file (through the system file picker, no permissions needed). */
 @Composable
 fun BackupFlow(
     action: BackupAction,

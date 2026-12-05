@@ -29,7 +29,7 @@ import com.sshcommander.app.data.CommandStore
 import com.sshcommander.app.ui.AppTheme
 import com.sshcommander.app.ui.IconBadge
 
-/** Выбор, что показывает виджет: одну команду (со статусом) или меню всех команд. */
+/** Choosing what the widget shows: one command (with status) or a menu of all commands. */
 class WidgetConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

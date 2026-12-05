@@ -10,9 +10,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Шифрование данных приложения ключом из Android Keystore (AES-256-GCM).
- * Ключ не покидает защищённое хранилище устройства, поэтому даже при копировании
- * файлов приложения (root, отладка) пароли и закрытый SSH-ключ не читаются.
+ * Encryption of app data with a key from Android Keystore (AES-256-GCM).
+ * The key never leaves the device's secure storage, so even if the app files are copied
+ * (root, debugging), passwords and the private SSH key cannot be read.
  */
 object SecureBox {
     private const val ALIAS = "ssh_commander_store"
@@ -34,7 +34,7 @@ object SecureBox {
         return gen.generateKey()
     }
 
-    /** null — Keystore недоступен (редкие прошивки); тогда данные остаются как есть. */
+    /** null: Keystore is unavailable (rare firmware); the data then stays as is. */
     fun encrypt(plain: String): String? = try {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())

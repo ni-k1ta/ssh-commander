@@ -10,7 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 
-/** Скоуп уровня процесса: команда доработает, даже если окно закрыли. */
+/** Process-wide scope: the command finishes even if the window was closed. */
 val AppScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 object Executor {

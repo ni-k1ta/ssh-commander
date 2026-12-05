@@ -12,8 +12,8 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Экспорт/импорт команд и SSH-ключа в файл. С паролем файл шифруется
- * (PBKDF2-HMAC-SHA256 → AES-256-GCM), без пароля — обычный JSON.
+ * Export/import of commands and the SSH key to a file. With a password the file is encrypted
+ * (PBKDF2-HMAC-SHA256 → AES-256-GCM), without one it is plain JSON.
  */
 object Backup {
     private const val FORMAT = "ssh-commander-backup"
@@ -71,13 +71,13 @@ object Backup {
         val arr = payload.optJSONArray("commands") ?: JSONArray()
         val commands = (0 until arr.length()).map { Command.fromJson(arr.getJSONObject(it)) }
         val key = payload.optJSONObject("key")?.let { SshKey(it.getString("private"), it.getString("public")) }
-        // в копиях до v3.0 серверов нет — их соберёт Server.link из данных команд
+        // backups made before v3.0 have no servers: Server.link builds them from command data
         val srv = payload.optJSONArray("servers") ?: JSONArray()
         val servers = (0 until srv.length()).map { Server.fromJson(srv.getJSONObject(it)) }
         return Content(commands, key, servers)
     }
 
-    /** Слияние по id: совпадающие элементы заменяются, новые добавляются в конец. */
+    /** Merge by id: matching items are replaced, new ones are appended. */
     fun <T> merge(current: List<T>, imported: List<T>, id: (T) -> String): List<T> {
         val byId = imported.associateBy(id)
         val have = current.map(id).toSet()

@@ -6,8 +6,8 @@ import android.content.Context
 import com.sshcommander.app.widget.Widgets
 
 /**
- * Виджет: одна команда, переключатель сервера или меню всех команд.
- * Только отрисовка — долгая работа идёт в PowerService, а не здесь.
+ * Widget: a single command, a server toggle or a menu of all commands.
+ * Rendering only: long work runs in PowerService, not here.
  */
 class CommandsWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) {

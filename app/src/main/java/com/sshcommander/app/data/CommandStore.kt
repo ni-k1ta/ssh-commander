@@ -6,15 +6,15 @@ import com.sshcommander.app.widget.Widgets
 import org.json.JSONArray
 
 /**
- * Хранение команд и SSH-ключа в приватных SharedPreferences приложения.
- * Команды (с паролями) и закрытый ключ шифруются ключом Android Keystore ([SecureBox]);
- * данные старых версий читаются как есть и при первом чтении перешифровываются.
+ * Storage of commands and the SSH key in the app's private SharedPreferences.
+ * Commands (with passwords) and the private key are encrypted with an Android Keystore key ([SecureBox]);
+ * data from older versions is read as is and re-encrypted on first read.
  */
 object CommandStore {
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences("store", Context.MODE_PRIVATE)
 
-    // load() зовётся часто (виджеты раз в секунду во время ожидания) — кэшируем расшифровку
+    // load() is called often (widgets every second while waiting), so the decrypted value is cached
     @Volatile private var cache: Pair<String, List<Command>>? = null
 
     fun load(ctx: Context): List<Command> {
@@ -27,14 +27,14 @@ object CommandStore {
             return emptyList()
         }
         cache = raw to list
-        if (!SecureBox.isEncrypted(raw)) writeCommands(ctx, list) // миграция в зашифрованный вид
+        if (!SecureBox.isEncrypted(raw)) writeCommands(ctx, list) // migrate to the encrypted form
         return list
     }
 
     fun save(ctx: Context, list: List<Command>) {
         writeCommands(ctx, list)
         Shortcuts.update(ctx, list)
-        Widgets.updateAll(ctx) // название/иконка команды на виджетах
+        Widgets.updateAll(ctx) // command name/icon on widgets
     }
 
     private fun writeCommands(ctx: Context, list: List<Command>) {
@@ -63,7 +63,7 @@ object CommandStore {
         prefs(ctx).edit().putString("servers", SecureBox.encrypt(plain) ?: plain).apply()
     }
 
-    /** Сохраняет серверы и команды, предварительно связав их ([Server.link]). Возвращает сохранённое. */
+    /** Saves servers and commands after linking them ([Server.link]). Returns what was saved. */
     fun saveAll(ctx: Context, servers: List<Server>, commands: List<Command>): Pair<List<Server>, List<Command>> {
         val linked = Server.link(servers, commands)
         writeServers(ctx, linked.first)
@@ -71,7 +71,7 @@ object CommandStore {
         return linked
     }
 
-    /** Серверы и команды. При первом запуске v3.0 серверы создаются из данных команд. */
+    /** Servers and commands. On the first v3.0 launch servers are created from command data. */
     fun loadAll(ctx: Context): Pair<List<Server>, List<Command>> {
         val servers = loadServers(ctx)
         val commands = load(ctx)

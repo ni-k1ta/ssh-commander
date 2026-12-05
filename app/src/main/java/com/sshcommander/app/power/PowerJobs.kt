@@ -15,9 +15,9 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Реестр запущенных действий и их последних результатов (по id команды).
- * Его наблюдают приложение, всплывающее меню, уведомление и виджеты — логика одна.
- * Сама работа выполняется в [PowerService]; здесь только состояние и отмена.
+ * Registry of running actions and their last results (by command id).
+ * The app, the popup menu, the notification and the widgets observe it, so the logic is shared.
+ * The work itself runs in [PowerService]; here there is only state and cancellation.
  */
 object PowerJobs {
 
@@ -25,17 +25,17 @@ object PowerJobs {
         val commandId: String,
         val name: String,
         val action: PowerAction,
-        /** null — запись восстановлена из хранилища после перезапуска процесса. */
+        /** null: the entry was restored from storage after a process restart. */
         val state: PowerState?,
         val shortText: String,
         val longText: String,
         val active: Boolean,
-        /** true — успех, false — ошибка/таймаут, null — отменено или ещё идёт. */
+        /** true: success, false: error/timeout, null: cancelled or still running. */
         val ok: Boolean?,
         val startedAt: Long,
         val updatedAt: Long,
     ) {
-        /** Доля прошедшего времени ожидания (для прогресс-бара), если идёт ожидание. */
+        /** Fraction of the waiting time passed (for the progress bar), while waiting. */
         val progress: Float?
             get() = (state as? PowerState.Waiting)?.let { (it.elapsedMs.toFloat() / it.timeoutMs).coerceIn(0f, 1f) }
     }
@@ -49,7 +49,7 @@ object PowerJobs {
     fun anyRunning() = jobs.values.any { it.isActive }
     fun entry(ctx: Context, id: String): Entry? { restore(ctx); return _entries.value[id] }
 
-    /** Запускает действие в [scope] (скоуп сервиса). false — уже выполняется. */
+    /** Starts the action in [scope] (the service scope). false: already running. */
     @Synchronized
     fun launch(scope: CoroutineScope, ctx: Context, cmd: Command, onFinished: (Entry) -> Unit): Boolean {
         restore(ctx)
@@ -61,7 +61,7 @@ object PowerJobs {
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val r = PowerRunner.run(appCtx, cmd) { s -> publish(appCtx, cmd, action, s, started) }
-                // итог подтверждён проверками — это и есть свежее состояние сервера
+                // the result is confirmed by checks, so it is the fresh server state
                 if (r is PowerState.Succeeded) cmd.statusHost?.let { host ->
                     when (action) {
                         PowerAction.SHUTDOWN -> HostStatus.set(appCtx, host, HostState.OFFLINE)
@@ -79,7 +79,7 @@ object PowerJobs {
         return true
     }
 
-    /** Прекращает ожидание. Уже отправленная команда не откатывается. */
+    /** Stops waiting. A command that was already sent is not undone. */
     fun cancel(id: String): Boolean {
         val job = jobs[id] ?: return false
         job.cancel()
@@ -109,7 +109,7 @@ object PowerJobs {
         if (!e.active) persist(ctx, e)
     }
 
-    // ── Последний результат переживает перезапуск процесса (виджет показывает его и потом) ──
+    // ── The last result survives a process restart (the widget keeps showing it) ──
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("power_last", Context.MODE_PRIVATE)
 
@@ -150,7 +150,7 @@ object PowerJobs {
                 null
             }
         }.toMap()
-        // уже идущие в памяти записи важнее сохранённых
+        // entries already in memory win over stored ones
         _entries.update { loaded + it }
     }
 }

@@ -22,9 +22,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Плитка «Сервер» в шторке быстрых настроек. Показывает «в сети / выключен» для первого сервера,
- * у которого есть включение или выключение; тап — то же окно, что у виджета-переключателя
- * (свежая проверка и нужное действие). Если таких серверов нет — открывает меню команд.
+ * "Server" tile in the Quick Settings shade. Shows "online / off" for the first server
+ * that has a power-on or a shutdown; a tap opens the same window as the toggle widget
+ * (fresh check and the right action). If there are no such servers, it opens the command menu.
  */
 class ServerTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -38,7 +38,7 @@ class ServerTileService : TileService() {
         if (!AppSettings.statusMode(this).outsideApp) return
         val t = toggle() ?: return
         val info = HostStatus.get(this, t.host)
-        // шторку открыли — обновим статус, если он старше минуты
+        // the shade was opened: refresh the status if it is older than a minute
         if (refresh?.isActive != true && (info == null || System.currentTimeMillis() - info.at > 60_000)) {
             refresh = scope.launch { HostStatus.refresh(this@ServerTileService, t.host, t.port); render() }
         }

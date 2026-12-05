@@ -7,7 +7,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class ShutdownConfig(
     val host: String,
     val timeoutMs: Long = 180_000,
-    /** Сколько проверок подряд без ответа считать «выключен». */
+    /** How many unanswered checks in a row count as "off". */
     val missesRequired: Int = 5,
     val intervalMs: Long = 1_000,
 )
@@ -16,13 +16,13 @@ data class WakeConfig(
     val host: String,
     val port: Int = 22,
     val timeoutMs: Long = 240_000,
-    /** Повторная отправка magic packet: раз в [resendIntervalMs] в течение первых [resendWindowMs]. 0 — не повторять. */
+    /** Magic packet resend: every [resendIntervalMs] during the first [resendWindowMs]. 0 disables resending. */
     val resendIntervalMs: Long = 10_000,
     val resendWindowMs: Long = 60_000,
     val intervalMs: Long = 1_000,
 )
 
-/** Перезагрузка = дождаться выключения, затем загрузки (ping → SSH). Таймауты у фаз свои. */
+/** Reboot = wait for shutdown, then for boot (ping → SSH). Each phase has its own timeout. */
 data class RebootConfig(
     val host: String,
     val port: Int = 22,
@@ -32,16 +32,16 @@ data class RebootConfig(
     val intervalMs: Long = 1_000,
 )
 
-/** Итог фазы 1 (отправки команды). */
+/** Outcome of phase 1 (sending the command). */
 sealed interface SendOutcome {
     data class Sent(val note: String = "") : SendOutcome
     data class Error(val reason: String) : SendOutcome
 }
 
 /**
- * Конечные автоматы ожидания. Вся работа — в вызывающей корутине:
- * отмена корутины = «Отменено» (команда при этом не откатывается).
- * [clock] — монотонное время в мс (в тестах — виртуальное время планировщика).
+ * Waiting state machines. All work runs in the calling coroutine:
+ * cancelling the coroutine = "Cancelled" (the command itself is not undone).
+ * [clock]: monotonic time in ms (in tests, the scheduler's virtual time).
  */
 object PowerFlows {
 
@@ -107,7 +107,7 @@ object PowerFlows {
         }
     }
 
-    // ───────────── фазы ─────────────
+    // ───────────── phases ─────────────
 
     private sealed interface Phase {
         data class Done(val elapsedMs: Long) : Phase
@@ -119,13 +119,13 @@ object PowerFlows {
         private var next = intervalMs
         suspend fun maybe(sinceStart: Long) {
             if (intervalMs <= 0 || sinceStart < next || sinceStart >= windowMs) return
-            // ошибки повторной отправки не фатальны: первый пакет уже ушёл
+            // resend errors are not fatal: the first packet has already gone out
             try { send(); packets++ } catch (e: CancellationException) { throw e } catch (_: Exception) {}
             while (next <= sinceStart) next += intervalMs
         }
     }
 
-    /** Ждём, пока хост не ответит [missesRequired] раз подряд. */
+    /** Wait until the host fails to answer [missesRequired] times in a row. */
     private suspend fun waitDown(
         host: String, timeoutMs: Long, missesRequired: Int, intervalMs: Long,
         prober: HostProber, clock: () -> Long, emit: (PowerState) -> Unit,
@@ -141,7 +141,7 @@ object PowerFlows {
                 val p = prober.ping(host)
                 checks++
                 last = p
-                // UNKNOWN (нет сети у телефона и т. п.) не доказывает, что хост выключен — серия прерывается
+                // UNKNOWN (no network on the phone, etc.) does not prove the host is off: the streak is reset
                 misses = if (p == Probe.DOWN) misses + 1 else 0
                 val elapsed = clock() - start
                 emit(
@@ -159,7 +159,7 @@ object PowerFlows {
         )
     }
 
-    /** Ждём ответа на ping, затем открытия TCP-порта. [resend] — повтор WoL-пакета, пока нет ping. */
+    /** Wait for a ping reply, then for the TCP port to open. [resend]: WoL packet resend while there is no ping. */
     private suspend fun waitUp(
         host: String, port: Int, timeoutMs: Long, intervalMs: Long,
         prober: HostProber, clock: () -> Long, emit: (PowerState) -> Unit, resend: Resend?,
@@ -178,7 +178,7 @@ object PowerFlows {
                     checks++
                     if (p == Probe.UP) phase = WaitPhase.WAIT_PORT
                 }
-                // хост ещё не ответил — повторяем пакет (раз в интервал в пределах окна)
+                // the host has not answered yet: resend the packet (once per interval within the window)
                 if (phase == WaitPhase.WAIT_PING) resend?.maybe(tick - start)
                 if (phase == WaitPhase.WAIT_PORT) {
                     checks++
@@ -196,7 +196,7 @@ object PowerFlows {
         } ?: Phase.Timeout(PowerState.TimedOut(timeoutMs, phase, last, port = port))
     }
 
-    /** Отмена в любой момент → Cancelled; итоговое состояние тоже публикуется через [emit]. */
+    /** Cancelling at any moment → Cancelled; the final state is also published through [emit]. */
     private suspend fun guarded(
         emit: (PowerState) -> Unit,
         body: suspend (markSent: () -> Unit) -> PowerState,

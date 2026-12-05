@@ -33,7 +33,7 @@ class WaitModeTest {
         assertEquals(listOf(WaitMode.NONE, WaitMode.SHUTDOWN), availableWaitModes(ssh.copy(script = "sudo poweroff")))
         assertEquals(listOf(WaitMode.NONE, WaitMode.REBOOT), availableWaitModes(ssh.copy(script = "sudo shutdown -r now")))
         assertEquals(WaitMode.entries, availableWaitModes(ssh.copy(script = "/opt/x.sh")))
-        // сохранённый режим не прячется
+        // a saved mode is not hidden
         assertEquals(WaitMode.entries, availableWaitModes(ssh.copy(script = "sudo poweroff", waitMode = WaitMode.REBOOT)))
     }
 }

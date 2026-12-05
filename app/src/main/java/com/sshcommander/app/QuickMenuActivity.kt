@@ -60,18 +60,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Прозрачное окно поверх рабочего стола.
- *  - из виджета-меню: меню всех команд;
- *  - из ярлыка / виджета команды (EXTRA_ID): выполняет одну команду (с подтверждением, если оно включено);
- *  - из переключателя / плитки (EXTRA_TOGGLE): проверяет, в сети ли сервер, и предлагает нужное действие.
- * Выключение/включение с ожиданием идут через PowerService: окно можно закрыть,
- * прогресс останется в уведомлении и на виджете.
+ * Transparent window over the home screen.
+ *  - from the menu widget: a menu of all commands;
+ *  - from a shortcut / command widget (EXTRA_ID): runs one command (with confirmation if enabled);
+ *  - from the toggle / tile (EXTRA_TOGGLE): checks whether the server is online and offers the right action.
+ * Shutdown/power-on with waiting go through PowerService: the window can be closed,
+ * the progress stays in the notification and on the widget.
  */
 class QuickMenuActivity : ComponentActivity() {
 
     private var running by mutableStateOf<String?>(null)
     private var result by mutableStateOf<Pair<String, RunResult>?>(null)
-    /** Действия, запущенные/открытые в этом окне — их статус показываем (id → с какого момента). */
+    /** Actions started/opened in this window, whose status is shown (id → since when). */
     private var watched by mutableStateOf(mapOf<String, Long>())
     private var confirm by mutableStateOf<Command?>(null)
     private var checking by mutableStateOf(false)
@@ -103,14 +103,14 @@ class QuickMenuActivity : ComponentActivity() {
                 val statusMode = remember { AppSettings.statusMode(this@QuickMenuActivity) }
 
                 fun start(c: Command) {
-                    if (PowerJobs.isRunning(c.id)) { watch(c.id); return } // уже идёт — просто показываем
+                    if (PowerJobs.isRunning(c.id)) { watch(c.id); return } // already running: just show it
                     if (c.powerAction != null) {
                         watch(c.id)
                         if (!startPower(c)) Toast.makeText(this, "Не удалось запустить", Toast.LENGTH_SHORT).show()
                     } else runPlain(c)
                 }
 
-                /** [oneTap] — запуск в одно касание (ярлык, виджет команды, переключатель): только тут подтверждение. */
+                /** [oneTap]: a one-tap launch (shortcut, command widget, toggle); only here is confirmation asked. */
                 fun request(c: Command, oneTap: Boolean) {
                     if (PowerJobs.isRunning(c.id)) { watch(c.id); return }
                     if (oneTap && AppSettings.needsConfirm(c)) confirm = c else start(c)
@@ -130,10 +130,10 @@ class QuickMenuActivity : ComponentActivity() {
                             finish()
                         }
                         toggle != null -> {
-                            // уже что-то выполняется — показываем ход, ничего не запускаем
+                            // something is already running: show its progress, start nothing
                             val running = commands.firstOrNull { PowerJobs.isRunning(it.id) }
                             if (running != null) { watch(running.id); return@LaunchedEffect }
-                            // проверка с рабочего стола отключена — пользователь выберет действие сам
+                            // checks from the home screen are off: the user picks the action
                             if (!statusMode.outsideApp) return@LaunchedEffect
                             checking = true
                             val state = HostStatus.refresh(this@QuickMenuActivity, toggle.host, toggle.port)
@@ -142,7 +142,7 @@ class QuickMenuActivity : ComponentActivity() {
                         }
                     }
                 }
-                // запущенное отсюда действие успешно завершилось — закрываем окно, как раньше
+                // the action started here finished successfully: close the window, as before
                 val watchedEntries = watched.mapNotNull { (id, since) -> entries[id]?.takeIf { it.active || it.startedAt >= since } }
                 LaunchedEffect(watchedEntries.map { it.active to it.ok }) {
                     if (watchedEntries.isNotEmpty() && watchedEntries.all { !it.active && it.ok == true }) {
@@ -167,7 +167,7 @@ class QuickMenuActivity : ComponentActivity() {
                     result = result,
                     power = watchedEntries,
                     activeIds = entries.values.filter { it.active }.map { it.commandId }.toSet(),
-                    onRun = { request(it, oneTap = false) }, // выбор из списка — осознанный, без подтверждения
+                    onRun = { request(it, oneTap = false) }, // picked from the list deliberately, no confirmation
                     onCancel = { PowerJobs.cancel(it) },
                     onOpenApp = {
                         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -181,7 +181,7 @@ class QuickMenuActivity : ComponentActivity() {
                         onConfirm = { confirm = null; start(c) },
                         onDismiss = {
                             confirm = null
-                            if (autoRunId != null) finish() // с рабочего стола передумали — просто закрываем
+                            if (autoRunId != null) finish() // changed their mind on the home screen: just close
                         },
                     )
                 }
@@ -193,7 +193,7 @@ class QuickMenuActivity : ComponentActivity() {
         if (id !in watched) watched = watched + (id to System.currentTimeMillis() - 500)
     }
 
-    /** Обычные команды — прежнее поведение. */
+    /** Plain commands: behavior as before. */
     private fun runPlain(c: Command) {
         if (running != null) return
         running = c.id
@@ -202,7 +202,7 @@ class QuickMenuActivity : ComponentActivity() {
         AppScope.launch {
             val r = Executor.run(appCtx, c)
             if (isFinishing || isDestroyed) {
-                // окно уже закрыли — сообщаем результат тостом
+                // the window is already closed: report the result with a toast
                 Toast.makeText(appCtx, "${c.name}: " + r.message.lineSequence().first(), Toast.LENGTH_LONG).show()
                 return@launch
             }

@@ -16,7 +16,7 @@ class DataTest {
         script = "sudo poweroff", waitMode = WaitMode.SHUTDOWN, confirmRun = true,
     )
 
-    // ───── миграция формата ─────
+    // ───── format migration ─────
 
     @Test
     fun migration_v10_poweroffGetsShutdownWaitAndConfirm() {
@@ -59,7 +59,7 @@ class DataTest {
         assertEquals(WaitMode.NONE, Command.suggestedWaitMode("uptime"))
     }
 
-    // ───── переключатель ─────
+    // ───── toggle ─────
 
     @Test
     fun toggle_pairsWakeAndShutdownByHost() {
@@ -75,7 +75,7 @@ class DataTest {
         assertTrue(ServerToggle.collect(listOf(Command(host = "10.0.0.1", script = "uptime"))).isEmpty())
     }
 
-    // ───── резервная копия ─────
+    // ───── backup ─────
 
     private val content = Backup.Content(listOf(wake, off), SshKey("PRIVATE", "ssh-rsa AAA test"))
 

@@ -2,12 +2,15 @@
 
 package com.sshcommander.app.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -90,9 +95,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sshcommander.app.BuildConfig
 import com.sshcommander.app.R
 import com.sshcommander.app.Shortcuts
 import com.sshcommander.app.data.AuthType
@@ -116,7 +123,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ───────────────────────────── Список команд ─────────────────────────────
+// ───────────────────────────── Command list ─────────────────────────────
 
 @Composable
 fun ListScreen(
@@ -125,7 +132,7 @@ fun ListScreen(
     onAdd: (Command?) -> Unit,
     onEdit: (Command) -> Unit,
     onKey: () -> Unit,
-    /** Новый порядок команд (по id) — после перетаскивания или «Переместить выше/ниже». */
+    /** New command order (by id), after dragging or "Move up/down". */
     onReorder: (List<String>) -> Unit,
     onImport: (Backup.Content) -> Unit,
     onSettings: () -> Unit,
@@ -142,7 +149,7 @@ fun ListScreen(
     val statuses by HostStatus.flow.collectAsState()
     val statusMode = remember { AppSettings.statusMode(ctx) }
 
-    // пока список на экране — проверяем, в сети ли серверы (раз в 15 с)
+    // while the list is on screen, check whether the servers are online (every 15 s)
     val hosts = commands.mapNotNull { c -> c.statusHost?.let { it to c.sshPort } }
         .distinctBy { it.first.lowercase() }
     if (statusMode.inApp) LaunchedEffect(hosts) {
@@ -156,7 +163,7 @@ fun ListScreen(
         }
     }
 
-    // действие с ожиданием завершилось, пока экран открыт, — показываем итог диалогом
+    // an action with waiting finished while the screen was open: show the result in a dialog
     var prevActive by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(entries) {
         val nowActive = entries.values.filter { it.active }.map { it.commandId }.toSet()
@@ -166,7 +173,7 @@ fun ListScreen(
         prevActive = nowActive
     }
 
-    // в приложении команду выбирают осознанно — подтверждение не спрашиваем (оно для запуска в одно касание)
+    // in the app a command is picked deliberately: no confirmation (it is for one-tap launches)
     fun run(c: Command) {
         if (c.id in running || entries[c.id]?.active == true) return
         if (c.powerAction != null) {
@@ -181,7 +188,7 @@ fun ListScreen(
         }
     }
 
-    // перетаскивание за ручку ≡: порядок меняется на экране сразу, сохраняется при отпускании
+    // dragging by the ≡ handle: the order changes on screen at once and is saved on release
     val listState = rememberLazyListState()
     var order by remember(commands) { mutableStateOf(commands) }
     var dragId by remember { mutableStateOf<String?>(null) }
@@ -203,7 +210,7 @@ fun ListScreen(
         }
         val to = order.indexOfFirst { it.id == target.key }
         order = order.toMutableList().apply { add(to, removeAt(i)) }
-        // карточка встала на новое место — смещение считаем уже от него
+        // the card took its new place: the offset is now counted from there
         val newOffset = if (to > i) target.offset + target.size - cur.size else target.offset
         dragOffset -= newOffset - cur.offset
     }
@@ -477,7 +484,7 @@ private fun ResultCard(r: RunResult) {
     }
 }
 
-// ───────────────────────────── Редактор ─────────────────────────────
+// ───────────────────────────── Editor ─────────────────────────────
 
 private fun validate(d: Command): String? = when {
     d.name.isBlank() -> "Укажите название"
@@ -647,7 +654,7 @@ fun EditScreen(
 @Composable
 internal fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "Порт") {
     var text by remember { mutableStateOf(value.toString()) }
-    // значение поменяли снаружи — обновляем текст
+    // the value was changed from outside: update the text
     if ((text.toIntOrNull() ?: 0) != value) text = value.toString()
     OutlinedTextField(
         text,
@@ -772,9 +779,9 @@ private fun SshFields(d: Command, server: Server?, onChange: (Command) -> Unit, 
 }
 
 /**
- * Новый текст скрипта. Если от него меняется подходящий режим ожидания (дописали `poweroff`,
- * заменили на `reboot`, стёрли) — переключаем режим так же, как кнопки-шаблоны.
- * Свой выбор для нераспознанного скрипта не сбрасываем, пока распознанное не изменилось.
+ * New script text. If it changes the suggested wait mode (`poweroff` added,
+ * replaced with `reboot`, erased), the mode is switched the same way as by the template chips.
+ * The user's choice for an unrecognized script is kept until the recognized mode changes.
  */
 fun Command.withScript(script: String): Command {
     val before = Command.suggestedWaitMode(this.script)
@@ -784,8 +791,8 @@ fun Command.withScript(script: String): Command {
 }
 
 /**
- * Какие режимы ожидания предлагать: для распознанного выключения — только «Выключения»,
- * для перезагрузки — только «Перезагрузки»; для своего скрипта — все.
+ * Which wait modes to offer: for a recognized shutdown only "Shutdown",
+ * for a reboot only "Reboot"; for a custom script all of them.
  */
 fun availableWaitModes(c: Command): List<WaitMode> {
     val all = WaitMode.entries
@@ -794,11 +801,11 @@ fun availableWaitModes(c: Command): List<WaitMode> {
         WaitMode.REBOOT -> listOf(WaitMode.NONE, WaitMode.REBOOT)
         WaitMode.NONE -> all
     }
-    // уже сохранённый режим не прячем, чтобы его было видно и можно было сменить
+    // an already saved mode is not hidden, so it stays visible and can be changed
     return all.filter { it in modes || it == c.waitMode }
 }
 
-// ───────────────────────────── SSH-ключ ─────────────────────────────
+// ───────────────────────────── SSH key ─────────────────────────────
 
 @Composable
 fun KeyScreen(onBack: () -> Unit) {
@@ -898,7 +905,7 @@ private fun CodeBox(text: String) {
     }
 }
 
-/** Ключи серверов, запомненные при первом подключении (TOFU). «Забыть» — после переустановки сервера. */
+/** Server keys remembered on the first connection (TOFU). "Forget" after a server reinstall. */
 @Composable
 private fun KnownHostsSection() {
     val ctx = LocalContext.current
@@ -937,7 +944,7 @@ private fun KnownHostsSection() {
     }
 }
 
-// ───────────────────────────── Настройки ─────────────────────────────
+// ───────────────────────────── Settings ─────────────────────────────
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -952,8 +959,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         },
     ) { pad ->
+      BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -975,6 +983,64 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            // Support link and version label stay at the very bottom, below all settings
+            Spacer(Modifier.weight(1f))
+            Column {
+                SupportItem()
+                Text(
+                    "SSH Commander ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
         }
+      }
+    }
+}
+
+private const val SUPPORT_URL = "https://ni-k1ta.github.io/support/"
+
+/** "Support the author" row: opens the shared support page in an external browser. */
+@Composable
+private fun SupportItem() {
+    val ctx = LocalContext.current
+    var showUrl by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable {
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: ActivityNotFoundException) {
+                    showUrl = true
+                }
+            }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.Favorite, null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, end = 16.dp).size(24.dp),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Поддержать автора", style = MaterialTheme.typography.bodyLarge)
+            Hint("SSH Commander бесплатный. Если он вам пригодился, буду рад поддержке")
+        }
+    }
+    if (showUrl) {
+        AlertDialog(
+            onDismissRequest = { showUrl = false },
+            title = { Text("Поддержать автора") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Не удалось открыть браузер. Откройте адрес вручную:")
+                    SelectionContainer { Text(SUPPORT_URL, style = MaterialTheme.typography.bodyLarge) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showUrl = false }) { Text("Закрыть") } },
+        )
     }
 }
