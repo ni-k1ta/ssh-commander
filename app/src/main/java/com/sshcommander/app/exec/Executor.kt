@@ -1,5 +1,6 @@
 package com.sshcommander.app.exec
 
+import com.sshcommander.app.tr
 import android.content.Context
 import com.sshcommander.app.data.Command
 import com.sshcommander.app.data.CommandStore
@@ -19,7 +20,7 @@ object Executor {
             when (cmd.type) {
                 CommandType.WOL -> {
                     WakeOnLan.send(cmd.mac, cmd.broadcast, cmd.wolPort)
-                    RunResult(true, "Пакет пробуждения отправлен на ${cmd.mac.uppercase()}")
+                    RunResult(true, tr("Пакет пробуждения отправлен на ${cmd.mac.uppercase()}", "Wake-up packet sent to ${cmd.mac.uppercase()}"))
                 }
                 CommandType.SSH -> SshRunner.run(cmd, CommandStore.loadKey(ctx))
             }

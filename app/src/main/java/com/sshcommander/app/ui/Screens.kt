@@ -2,6 +2,7 @@
 
 package com.sshcommander.app.ui
 
+import com.sshcommander.app.tr
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -99,6 +100,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sshcommander.app.AppLanguage
 import com.sshcommander.app.BuildConfig
 import com.sshcommander.app.R
 import com.sshcommander.app.Shortcuts
@@ -179,7 +181,7 @@ fun ListScreen(
     fun run(c: Command) {
         if (c.id in running || entries[c.id]?.active == true) return
         if (c.powerAction != null) {
-            if (!startPower(c)) result = c.name to RunResult(false, "Не удалось запустить фоновое выполнение")
+            if (!startPower(c)) result = c.name to RunResult(false, tr("Не удалось запустить фоновое выполнение", "Could not start the background task"))
             return
         }
         running = running + c.id
@@ -231,25 +233,25 @@ fun ListScreen(
             TopAppBar(
                 title = { Text("SSH Commander") },
                 actions = {
-                    IconButton(onClick = onKey) { Icon(painterResource(R.drawable.ic_key), "SSH-ключ") }
+                    IconButton(onClick = onKey) { Icon(painterResource(R.drawable.ic_key), tr("SSH-ключ", "SSH key")) }
                     Box {
-                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Default.MoreVert, "Ещё") }
+                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Default.MoreVert, tr("Ещё", "More")) }
                         DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Серверы") },
+                                text = { Text(tr("Серверы", "Servers")) },
                                 onClick = { topMenu = false; onServers() },
                             )
                             DropdownMenuItem(
-                                text = { Text("Экспорт в файл") },
+                                text = { Text(tr("Экспорт в файл", "Export to file")) },
                                 enabled = commands.isNotEmpty(),
                                 onClick = { topMenu = false; backup = BackupAction.EXPORT },
                             )
                             DropdownMenuItem(
-                                text = { Text("Импорт из файла") },
+                                text = { Text(tr("Импорт из файла", "Import from file")) },
                                 onClick = { topMenu = false; backup = BackupAction.IMPORT },
                             )
                             DropdownMenuItem(
-                                text = { Text("Настройки") },
+                                text = { Text(tr("Настройки", "Settings")) },
                                 onClick = { topMenu = false; onSettings() },
                             )
                         }
@@ -261,7 +263,7 @@ fun ListScreen(
             ExtendedFloatingActionButton(
                 onClick = { onAdd(null) },
                 icon = { Icon(Icons.Default.Add, null) },
-                text = { Text("Добавить") },
+                text = { Text(tr("Добавить", "Add")) },
             )
         },
     ) { pad ->
@@ -343,7 +345,7 @@ private fun CommandCard(
         ) {
             Box(handle.size(width = 36.dp, height = 48.dp), contentAlignment = Alignment.Center) {
                 Icon(
-                    Icons.Default.Menu, "Перетащить",
+                    Icons.Default.Menu, tr("Перетащить", "Drag"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp),
                 )
             }
@@ -364,18 +366,18 @@ private fun CommandCard(
                 }
             } else {
                 IconButton(onClick = onRun) {
-                    Icon(Icons.Default.PlayArrow, "Выполнить", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.PlayArrow, tr("Выполнить", "Run"), tint = MaterialTheme.colorScheme.primary)
                 }
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Ещё") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, tr("Ещё", "More")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (Shortcuts.canPin(ctx)) DropdownMenuItem(
-                        text = { Text("Ярлык на рабочий стол") },
+                        text = { Text(tr("Ярлык на рабочий стол", "Shortcut on home screen")) },
                         onClick = { menu = false; Shortcuts.pin(ctx, c) },
                     )
-                    if (onUp != null) DropdownMenuItem(text = { Text("Переместить выше") }, onClick = { menu = false; onUp() })
-                    if (onDown != null) DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { menu = false; onDown() })
+                    if (onUp != null) DropdownMenuItem(text = { Text(tr("Переместить выше", "Move up")) }, onClick = { menu = false; onUp() })
+                    if (onDown != null) DropdownMenuItem(text = { Text(tr("Переместить ниже", "Move down")) }, onClick = { menu = false; onDown() })
                 }
             }
         }
@@ -387,8 +389,8 @@ private fun CommandCard(
                 onCancel = { PowerJobs.cancel(c.id) },
             )
             else -> Text(
-                "Последний запуск: ${power.shortText} · " +
-                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(power.updatedAt)),
+                tr("Последний запуск: ${power.shortText} · ", "Last run: ${power.shortText} · ") +
+                    java.text.SimpleDateFormat("d MMM HH:mm", com.sshcommander.app.L.locale).format(java.util.Date(power.updatedAt)),
                 style = MaterialTheme.typography.bodySmall,
                 color = when (power.ok) {
                     true -> MaterialTheme.colorScheme.primary
@@ -406,25 +408,25 @@ private fun CommandCard(
 private fun EmptyState(onAdd: (Command?) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Команд пока нет", style = MaterialTheme.typography.titleMedium)
-            Text("Начните с готовых шаблонов — останется выбрать или добавить сервер.")
+            Text(tr("Команд пока нет", "No commands yet"), style = MaterialTheme.typography.titleMedium)
+            Text(tr("Начните с готовых шаблонов — останется выбрать или добавить сервер.", "Start with a ready template: then just pick or add a server."))
             FilledTonalButton(
                 onClick = {
-                    onAdd(Command(name = "Включить сервер", type = CommandType.WOL, icon = CommandIcon.WAKE))
+                    onAdd(Command(name = tr("Включить сервер", "Power on server"), type = CommandType.WOL, icon = CommandIcon.WAKE))
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Включение (Wake-on-LAN)") }
+            ) { Text(tr("Включение (Wake-on-LAN)", "Power on (Wake-on-LAN)")) }
             FilledTonalButton(
                 onClick = {
                     onAdd(
                         Command(
-                            name = "Выключить сервер", type = CommandType.SSH, icon = CommandIcon.POWER,
+                            name = tr("Выключить сервер", "Shut down server"), type = CommandType.SSH, icon = CommandIcon.POWER,
                             script = "sudo systemctl poweroff", waitMode = WaitMode.SHUTDOWN, confirmRun = true,
                         )
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Выключение (SSH)") }
+            ) { Text(tr("Выключение (SSH)", "Shutdown (SSH)")) }
         }
     }
 }
@@ -437,12 +439,12 @@ private fun HintCard() {
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Быстрый запуск", style = MaterialTheme.typography.titleSmall)
+            Text(tr("Быстрый запуск", "Quick launch"), style = MaterialTheme.typography.titleSmall)
             Text(
-                "• Виджет «SSH Commander» на рабочем столе: одна команда со статусом выполнения или меню всех команд.\n" +
-                    "• Зажмите иконку приложения: первые 4 команды появятся в меню.\n" +
-                    "• «⋮ → Ярлык на рабочий стол»: команда в один тап.\n" +
-                    "• Порядок команд меняется перетаскиванием за ≡ — так же они идут в меню виджета.",
+                tr("• Виджет «SSH Commander» на рабочем столе: одна команда со статусом выполнения или меню всех команд.\n", "• \"SSH Commander\" widget on the home screen: one command with its status, or a menu of all commands.\n") +
+                    tr("• Зажмите иконку приложения: первые 4 команды появятся в меню.\n", "• Long-press the app icon: the first 4 commands appear in the menu.\n") +
+                    tr("• «⋮ → Ярлык на рабочий стол»: команда в один тап.\n", "• \"⋮ → Shortcut on home screen\": a command in one tap.\n") +
+                    tr("• Порядок команд меняется перетаскиванием за ≡ — так же они идут в меню виджета.", "• Drag commands by ≡ to change their order: the widget menu uses the same order."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -489,19 +491,19 @@ private fun ResultCard(r: RunResult) {
 // ───────────────────────────── Editor ─────────────────────────────
 
 private fun validate(d: Command): String? = when {
-    d.name.isBlank() -> "Укажите название"
-    d.serverId.isBlank() -> "Выберите сервер"
-    d.type == CommandType.WOL && !WakeOnLan.isValidMac(d.mac) -> "У сервера не указан MAC-адрес"
-    d.type == CommandType.WOL && d.waitForBoot && d.host.isBlank() -> "У сервера не указан IP — он нужен, чтобы дождаться включения"
-    d.type == CommandType.WOL && d.waitForBoot && d.bootTimeoutSec !in 10..3600 -> "Таймаут включения: от 10 до 3600 с"
-    d.type == CommandType.WOL && d.waitForBoot && d.wolResendIntervalSec !in 0..600 -> "Интервал повтора пакета: от 0 до 600 с"
-    d.type == CommandType.WOL && d.waitForBoot && d.wolResendWindowSec !in 0..3600 -> "Повторять пакет: от 0 до 3600 с"
-    d.type == CommandType.SSH && d.host.isBlank() -> "У сервера не указан IP"
-    d.type == CommandType.SSH && d.user.isBlank() -> "У сервера не указан пользователь SSH"
-    d.type == CommandType.SSH && d.script.isBlank() -> "Укажите команду"
-    d.type == CommandType.SSH && d.waitMode != WaitMode.NONE && d.shutdownTimeoutSec !in 10..3600 -> "Таймаут выключения: от 10 до 3600 с"
-    d.type == CommandType.SSH && d.waitMode != WaitMode.NONE && d.shutdownMisses !in 1..60 -> "Проверок подряд без ответа: от 1 до 60"
-    d.type == CommandType.SSH && d.waitMode == WaitMode.REBOOT && d.bootTimeoutSec !in 10..3600 -> "Таймаут загрузки: от 10 до 3600 с"
+    d.name.isBlank() -> tr("Укажите название", "Enter a name")
+    d.serverId.isBlank() -> tr("Выберите сервер", "Choose a server")
+    d.type == CommandType.WOL && !WakeOnLan.isValidMac(d.mac) -> tr("У сервера не указан MAC-адрес", "The server has no MAC address")
+    d.type == CommandType.WOL && d.waitForBoot && d.host.isBlank() -> tr("У сервера не указан IP — он нужен, чтобы дождаться включения", "The server has no IP: it is needed to wait for power-on")
+    d.type == CommandType.WOL && d.waitForBoot && d.bootTimeoutSec !in 10..3600 -> tr("Таймаут включения: от 10 до 3600 с", "Power-on timeout: 10 to 3600 s")
+    d.type == CommandType.WOL && d.waitForBoot && d.wolResendIntervalSec !in 0..600 -> tr("Интервал повтора пакета: от 0 до 600 с", "Packet repeat interval: 0 to 600 s")
+    d.type == CommandType.WOL && d.waitForBoot && d.wolResendWindowSec !in 0..3600 -> tr("Повторять пакет: от 0 до 3600 с", "Repeat the packet for: 0 to 3600 s")
+    d.type == CommandType.SSH && d.host.isBlank() -> tr("У сервера не указан IP", "The server has no IP")
+    d.type == CommandType.SSH && d.user.isBlank() -> tr("У сервера не указан пользователь SSH", "The server has no SSH user")
+    d.type == CommandType.SSH && d.script.isBlank() -> tr("Укажите команду", "Enter a command")
+    d.type == CommandType.SSH && d.waitMode != WaitMode.NONE && d.shutdownTimeoutSec !in 10..3600 -> tr("Таймаут выключения: от 10 до 3600 с", "Shutdown timeout: 10 to 3600 s")
+    d.type == CommandType.SSH && d.waitMode != WaitMode.NONE && d.shutdownMisses !in 1..60 -> tr("Проверок подряд без ответа: от 1 до 60", "Unanswered checks in a row: 1 to 60")
+    d.type == CommandType.SSH && d.waitMode == WaitMode.REBOOT && d.bootTimeoutSec !in 10..3600 -> tr("Таймаут загрузки: от 10 до 3600 с", "Boot timeout: 10 to 3600 s")
     else -> null
 }
 
@@ -532,12 +534,12 @@ fun EditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isNew) "Новая команда" else "Редактирование") },
+                title = { Text(if (isNew) tr("Новая команда", "New command") else tr("Редактирование", "Edit")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад", "Back")) }
                 },
                 actions = {
-                    if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Удалить") }
+                    if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, tr("Удалить", "Delete")) }
                 },
             )
         },
@@ -553,7 +555,7 @@ fun EditScreen(
         ) {
             OutlinedTextField(
                 d.name, { d = d.copy(name = it) },
-                label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text(tr("Название", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
 
             ServerPicker(
@@ -564,7 +566,7 @@ fun EditScreen(
                 onEdit = { onEditServer(d, it) },
             )
 
-            Text("Иконка", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Иконка", "Icon"), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CommandIcon.entries.forEach { icon ->
                     val selected = d.icon == icon
@@ -582,7 +584,7 @@ fun EditScreen(
             }
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                val types = listOf(CommandType.WOL to "Wake-on-LAN", CommandType.SSH to "SSH-скрипт")
+                val types = listOf(CommandType.WOL to "Wake-on-LAN", CommandType.SSH to tr("SSH-скрипт", "SSH script"))
                 types.forEachIndexed { i, (t, label) ->
                     SegmentedButton(
                         selected = d.type == t,
@@ -597,10 +599,10 @@ fun EditScreen(
                 CommandType.SSH -> SshFields(d, server, onChange = { d = it }, onEditServer = editServer)
             }
 
-            CheckRow("Подтверждение при запуске в одно касание", d.confirmRun) { d = d.copy(confirmRun = it) }
+            CheckRow(tr("Подтверждение при запуске в одно касание", "Confirm one-tap launches"), d.confirmRun) { d = d.copy(confirmRun = it) }
             Hint(
-                "Защита от случайного нажатия: виджет этой команды, ярлык на рабочем столе, переключатель и плитка в шторке. " +
-                    "В меню виджета и в приложении не спрашивается."
+                tr("Защита от случайного нажатия: виджет этой команды, ярлык на рабочем столе, переключатель и плитка в шторке. ", "Guards against an accidental tap: this command's widget, the home screen shortcut, the toggle and the tile in the shade. ") +
+                    tr("В меню виджета и в приложении не спрашивается.", "The widget menu and the app never ask.")
             )
 
             if (error != null) {
@@ -618,7 +620,7 @@ fun EditScreen(
                         val cmd = d.normalized()
                         if (cmd.powerAction != null) {
                             powerSince = System.currentTimeMillis() - 500
-                            if (!startPower(cmd)) testResult = RunResult(false, "Не удалось запустить фоновое выполнение")
+                            if (!startPower(cmd)) testResult = RunResult(false, tr("Не удалось запустить фоновое выполнение", "Could not start the background task"))
                             return@OutlinedButton
                         }
                         testing = true
@@ -631,13 +633,13 @@ fun EditScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     if (testing || powerActive) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Text("Выполнить сейчас")
+                    else Text(tr("Выполнить сейчас", "Run now"))
                 }
                 Button(
                     onClick = { onSave(d.normalized()) },
                     enabled = error == null,
                     modifier = Modifier.weight(1f),
-                ) { Text("Сохранить") }
+                ) { Text(tr("Сохранить", "Save")) }
             }
             Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
@@ -646,15 +648,15 @@ fun EditScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить «${initial.name}»?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить «${initial.name}»?", "Delete \"${initial.name}\"?")) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить", "Delete")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена", "Cancel")) } },
         )
     }
 }
 
 @Composable
-internal fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "Порт") {
+internal fun PortField(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = tr("Порт", "Port")) {
     var text by remember { mutableStateOf(value.toString()) }
     // the value was changed from outside: update the text
     if ((text.toIntOrNull() ?: 0) != value) text = value.toString()
@@ -679,7 +681,7 @@ internal fun Hint(text: String) {
 
 @Composable
 internal fun ScanButton(onScan: () -> Unit) {
-    IconButton(onClick = onScan) { Icon(Icons.Default.Search, "Найти сервер в сети") }
+    IconButton(onClick = onScan) { Icon(Icons.Default.Search, tr("Найти сервер в сети", "Find a server on the network")) }
 }
 
 @Composable
@@ -696,22 +698,22 @@ internal fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
 @Composable
 private fun WolFields(d: Command, server: Server?, onChange: (Command) -> Unit, onEditServer: () -> Unit) {
     if (server != null && server.mac.isBlank()) {
-        ServerWarning("У сервера не указан MAC-адрес — без него пакет пробуждения не отправить.", onEditServer)
+        ServerWarning(tr("У сервера не указан MAC-адрес — без него пакет пробуждения не отправить.", "The server has no MAC address: the wake-up packet cannot be sent without it."), onEditServer)
     }
-    CheckRow("Ждать включения (ping, затем SSH)", d.waitForBoot) { onChange(d.copy(waitForBoot = it)) }
+    CheckRow(tr("Ждать включения (ping, затем SSH)", "Wait for power-on (ping, then SSH)"), d.waitForBoot) { onChange(d.copy(waitForBoot = it)) }
     if (d.waitForBoot) {
         if (server != null && server.host.isBlank()) {
-            ServerWarning("У сервера не указан IP — без него не дождаться включения.", onEditServer)
+            ServerWarning(tr("У сервера не указан IP — без него не дождаться включения.", "The server has no IP: power-on cannot be awaited without it."), onEditServer)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PortField(d.bootTimeoutSec, { onChange(d.copy(bootTimeoutSec = it)) }, Modifier.weight(1f), label = "Таймаут, с")
-            PortField(d.wolResendIntervalSec, { onChange(d.copy(wolResendIntervalSec = it)) }, Modifier.weight(1f), label = "Повтор, с")
-            PortField(d.wolResendWindowSec, { onChange(d.copy(wolResendWindowSec = it)) }, Modifier.weight(1f), label = "Повторять, с")
+            PortField(d.bootTimeoutSec, { onChange(d.copy(bootTimeoutSec = it)) }, Modifier.weight(1f), label = tr("Таймаут, с", "Timeout, s"))
+            PortField(d.wolResendIntervalSec, { onChange(d.copy(wolResendIntervalSec = it)) }, Modifier.weight(1f), label = tr("Повтор, с", "Repeat, s"))
+            PortField(d.wolResendWindowSec, { onChange(d.copy(wolResendWindowSec = it)) }, Modifier.weight(1f), label = tr("Повторять, с", "Repeat for, s"))
         }
         Hint(
-            "Пакет повторяется каждые «Повтор» секунд в течение первых «Повторять» секунд, пока сервер не ответит на ping. " +
-                "0 в любом из полей — пакет отправляется один раз, без повторов. " +
-                "«Включён» — только когда открылся порт SSH."
+            tr("Пакет повторяется каждые «Повтор» секунд в течение первых «Повторять» секунд, пока сервер не ответит на ping. ", "The packet is resent every \"Repeat\" seconds during the first \"Repeat for\" seconds, until the server answers ping. ") +
+                tr("0 в любом из полей — пакет отправляется один раз, без повторов. ", "0 in either field sends the packet once, without repeats. ") +
+                tr("«Включён» — только когда открылся порт SSH.", "\"Powered on\" only when the SSH port has opened.")
         )
     }
 }
@@ -720,14 +722,14 @@ private fun WolFields(d: Command, server: Server?, onChange: (Command) -> Unit, 
 private fun SshFields(d: Command, server: Server?, onChange: (Command) -> Unit, onEditServer: () -> Unit) {
     if (server != null && (server.host.isBlank() || server.user.isBlank())) {
         ServerWarning(
-            if (server.host.isBlank()) "У сервера не указан IP — SSH-команде он нужен."
-            else "У сервера не указан пользователь SSH — без него команду не выполнить.",
+            if (server.host.isBlank()) tr("У сервера не указан IP — SSH-команде он нужен.", "The server has no IP: an SSH command needs it.")
+            else tr("У сервера не указан пользователь SSH — без него команду не выполнить.", "The server has no SSH user: the command cannot run without it."),
             onEditServer,
         )
     }
     OutlinedTextField(
         d.script, { onChange(d.withScript(it)) },
-        label = { Text("Команда / скрипт") },
+        label = { Text(tr("Команда / скрипт", "Command / script")) },
         minLines = 3,
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
@@ -735,10 +737,10 @@ private fun SshFields(d: Command, server: Server?, onChange: (Command) -> Unit, 
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
-            "Выключить" to "sudo systemctl poweroff",
-            "Перезагрузить" to "sudo systemctl reboot",
-            "Сон" to "sudo systemctl suspend",
-            "Аптайм" to "uptime",
+            tr("Выключить", "Shut down") to "sudo systemctl poweroff",
+            tr("Перезагрузить", "Reboot") to "sudo systemctl reboot",
+            tr("Сон", "Sleep") to "sudo systemctl suspend",
+            tr("Аптайм", "Uptime") to "uptime",
         ).forEach { (label, script) ->
             AssistChip(
                 onClick = { onChange(d.withScript(script)) },
@@ -747,10 +749,10 @@ private fun SshFields(d: Command, server: Server?, onChange: (Command) -> Unit, 
         }
     }
 
-    Text("Ждать после команды", style = MaterialTheme.typography.labelLarge)
+    Text(tr("Ждать после команды", "Wait after the command"), style = MaterialTheme.typography.labelLarge)
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         val modes = availableWaitModes(d).map { m ->
-            m to when (m) { WaitMode.NONE -> "Не ждать"; WaitMode.SHUTDOWN -> "Выключения"; WaitMode.REBOOT -> "Перезагрузки" }
+            m to when (m) { WaitMode.NONE -> tr("Не ждать", "Don't wait"); WaitMode.SHUTDOWN -> tr("Выключения", "Shutdown"); WaitMode.REBOOT -> tr("Перезагрузки", "Reboot") }
         }
         modes.forEachIndexed { i, (m, label) ->
             SegmentedButton(
@@ -764,18 +766,18 @@ private fun SshFields(d: Command, server: Server?, onChange: (Command) -> Unit, 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PortField(
                 d.shutdownTimeoutSec, { onChange(d.copy(shutdownTimeoutSec = it)) }, Modifier.weight(1f),
-                label = if (d.waitMode == WaitMode.REBOOT) "Выкл., с" else "Таймаут, с",
+                label = if (d.waitMode == WaitMode.REBOOT) tr("Выкл., с", "Off, s") else tr("Таймаут, с", "Timeout, s"),
             )
-            PortField(d.shutdownMisses, { onChange(d.copy(shutdownMisses = it)) }, Modifier.weight(1f), label = "Без ответа подряд")
+            PortField(d.shutdownMisses, { onChange(d.copy(shutdownMisses = it)) }, Modifier.weight(1f), label = tr("Без ответа подряд", "Unanswered in a row"))
             if (d.waitMode == WaitMode.REBOOT) {
-                PortField(d.bootTimeoutSec, { onChange(d.copy(bootTimeoutSec = it)) }, Modifier.weight(1f), label = "Загрузка, с")
+                PortField(d.bootTimeoutSec, { onChange(d.copy(bootTimeoutSec = it)) }, Modifier.weight(1f), label = tr("Загрузка, с", "Boot, s"))
             }
         }
         Hint(
-            "После отправки команды разрыв SSH-соединения считается нормой. Затем хост пингуется раз в секунду; " +
-                "«выключен» — когда он не ответил заданное число раз подряд. " +
-                if (d.waitMode == WaitMode.REBOOT) "Потом ждём ответа на ping и открытия SSH — тогда «Перезагружен»."
-                else "Если за таймаут этого не случилось — «Не выключился» (например, сервер завис при выключении)."
+            tr("После отправки команды разрыв SSH-соединения считается нормой. Затем хост пингуется раз в секунду; ", "After the command is sent, a dropped SSH connection is expected. Then the host is pinged every second; ") +
+                tr("«выключен» — когда он не ответил заданное число раз подряд. ", "\"powered off\" when it has not answered the given number of times in a row. ") +
+                if (d.waitMode == WaitMode.REBOOT) tr("Потом ждём ответа на ping и открытия SSH — тогда «Перезагружен».", "Then we wait for a ping reply and for SSH to open: then \"Rebooted\".")
+                else tr("Если за таймаут этого не случилось — «Не выключился» (например, сервер завис при выключении).", "If that does not happen within the timeout: \"Did not power off\" (for example, the server hung while shutting down).")
         )
     }
 }
@@ -831,9 +833,9 @@ fun KeyScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("SSH-ключ") },
+                title = { Text(tr("SSH-ключ", "SSH key")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад", "Back")) }
                 },
             )
         },
@@ -843,39 +845,39 @@ fun KeyScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Вход по ключу удобнее и безопаснее пароля. Приложение создаёт собственный ключ: " +
-                    "закрытая часть остаётся в телефоне, а открытую нужно добавить на сервер.",
+                tr("Вход по ключу удобнее и безопаснее пароля. Приложение создаёт собственный ключ: ", "Key login is more convenient and safer than a password. The app creates its own key: ") +
+                    tr("закрытая часть остаётся в телефоне, а открытую нужно добавить на сервер.", "the private part stays on the phone, and the public part has to be added on the server."),
             )
             val k = key
             if (k == null) {
                 Button(onClick = ::generate, enabled = !generating) {
                     if (generating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Text("Создать ключ")
+                    else Text(tr("Создать ключ", "Create key"))
                 }
             } else {
-                Text("Открытый ключ", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Открытый ключ", "Public key"), style = MaterialTheme.typography.titleSmall)
                 CodeBox(k.publicKey)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { clipboard.setText(AnnotatedString(k.publicKey)) }) { Text("Копировать") }
+                    Button(onClick = { clipboard.setText(AnnotatedString(k.publicKey)) }) { Text(tr("Копировать", "Copy")) }
                     OutlinedButton(onClick = {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, k.publicKey)
-                        ctx.startActivity(Intent.createChooser(send, "Отправить ключ"))
-                    }) { Text("Поделиться") }
+                        ctx.startActivity(Intent.createChooser(send, tr("Отправить ключ", "Send key")))
+                    }) { Text(tr("Поделиться", "Share")) }
                 }
 
-                Text("Как добавить на сервер", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                Text("Выполните на сервере под нужным пользователем:", style = MaterialTheme.typography.bodyMedium)
+                Text(tr("Как добавить на сервер", "How to add it on the server"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(tr("Выполните на сервере под нужным пользователем:", "Run this on the server as the right user:"), style = MaterialTheme.typography.bodyMedium)
                 val install = "mkdir -p ~/.ssh && echo '${k.publicKey}' >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
                 CodeBox(install)
-                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(install)) }) { Text("Копировать команду") }
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(install)) }) { Text(tr("Копировать команду", "Copy command")) }
                 Hint(
-                    "Совет: можно сделать это прямо из приложения — создайте SSH-команду со входом по паролю, " +
-                        "вставьте в неё эту строку и выполните один раз. После этого переключите команды на «Ключ приложения»."
+                    tr("Совет: это можно сделать прямо из приложения — откройте сервер со входом по паролю и нажмите «Перейти на вход по ключу»: ", "Tip: you can do it right from the app. Open the server with password login and tap \"Switch to key login\": ") +
+                        tr("приложение само установит ключ и переключит сервер на него.", "the app installs the key itself and switches the server to it.")
                 )
 
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { confirmRegen = true }, enabled = !generating) {
-                    Text("Создать новый ключ", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Создать новый ключ", "Create a new key"), color = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -886,10 +888,10 @@ fun KeyScreen(onBack: () -> Unit) {
     if (confirmRegen) {
         AlertDialog(
             onDismissRequest = { confirmRegen = false },
-            title = { Text("Заменить ключ?") },
-            text = { Text("Старый ключ перестанет работать — новый придётся заново добавить на сервер.") },
-            confirmButton = { TextButton(onClick = { confirmRegen = false; generate() }) { Text("Заменить") } },
-            dismissButton = { TextButton(onClick = { confirmRegen = false }) { Text("Отмена") } },
+            title = { Text(tr("Заменить ключ?", "Replace the key?")) },
+            text = { Text(tr("Старый ключ перестанет работать — новый придётся заново добавить на сервер.", "The old key will stop working: the new one has to be added on the server again.")) },
+            confirmButton = { TextButton(onClick = { confirmRegen = false; generate() }) { Text(tr("Заменить", "Replace")) } },
+            dismissButton = { TextButton(onClick = { confirmRegen = false }) { Text(tr("Отмена", "Cancel")) } },
         )
     }
 }
@@ -914,12 +916,12 @@ private fun KnownHostsSection() {
     var list by remember { mutableStateOf(KnownHosts.list(ctx)) }
     var forget by remember { mutableStateOf<KnownHosts.Entry?>(null) }
     Spacer(Modifier.height(8.dp))
-    Text("Известные серверы", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+    Text(tr("Известные серверы", "Known servers"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
     Hint(
-        "Ключ сервера запоминается при первом подключении и проверяется при следующих — как known_hosts в OpenSSH. " +
-            "Если ключ изменится, приложение не подключится и предупредит."
+        tr("Ключ сервера запоминается при первом подключении и проверяется при следующих — как known_hosts в OpenSSH. ", "A server's key is remembered on the first connection and checked on the following ones, like known_hosts in OpenSSH. ") +
+            tr("Если ключ изменится, приложение не подключится и предупредит.", "If the key changes, the app will not connect and will warn you.")
     )
-    if (list.isEmpty()) Hint("Пока ни одного подключения.")
+    if (list.isEmpty()) Hint(tr("Пока ни одного подключения.", "No connections yet."))
     list.forEach { e ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -930,18 +932,18 @@ private fun KnownHostsSection() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = { forget = e }) { Text("Забыть") }
+            TextButton(onClick = { forget = e }) { Text(tr("Забыть", "Forget")) }
         }
     }
     forget?.let { e ->
         AlertDialog(
             onDismissRequest = { forget = null },
-            title = { Text("Забыть ключ ${e.hostPort}?") },
-            text = { Text("При следующем подключении будет запомнен новый ключ сервера. Делайте так, только если сервер переустанавливали.") },
+            title = { Text(tr("Забыть ключ ${e.hostPort}?", "Forget the key of ${e.hostPort}?")) },
+            text = { Text(tr("При следующем подключении будет запомнен новый ключ сервера. Делайте так, только если сервер переустанавливали.", "A new server key will be remembered on the next connection. Do this only if the server was reinstalled.")) },
             confirmButton = {
-                TextButton(onClick = { KnownHosts.forget(ctx, e.hostPort); list = KnownHosts.list(ctx); forget = null }) { Text("Забыть") }
+                TextButton(onClick = { KnownHosts.forget(ctx, e.hostPort); list = KnownHosts.list(ctx); forget = null }) { Text(tr("Забыть", "Forget")) }
             },
-            dismissButton = { TextButton(onClick = { forget = null }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { forget = null }) { Text(tr("Отмена", "Cancel")) } },
         )
     }
 }
@@ -952,12 +954,13 @@ private fun KnownHostsSection() {
 fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var status by remember { mutableStateOf(AppSettings.statusMode(ctx)) }
+    var language by remember { mutableStateOf(AppSettings.language(ctx)) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Настройки") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("Настройки", "Settings")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад", "Back")) } },
             )
         },
     ) { pad ->
@@ -967,10 +970,26 @@ fun SettingsScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Проверять, в сети ли сервер", style = MaterialTheme.typography.titleMedium)
+                Text(tr("Язык", "Language"), style = MaterialTheme.typography.titleMedium)
+                listOf(
+                    AppLanguage.SYSTEM to tr("Как в системе", "System default"),
+                    AppLanguage.RU to "Русский",
+                    AppLanguage.EN to "English",
+                ).forEach { (lang, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { language = lang; AppSettings.setLanguage(ctx, lang) }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = language == lang, onClick = null, modifier = Modifier.padding(end = 12.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tr("Проверять, в сети ли сервер", "Check whether the server is online"), style = MaterialTheme.typography.titleMedium)
                 Hint(
-                    "Индикатор «в сети / выключен»: ping (или порт SSH). В приложении — раз в 15 с, пока открыт список команд. " +
-                        "Ожидание результата у самих команд выключения/включения от этой настройки не зависит."
+                    tr("Индикатор «в сети / выключен»: ping (или порт SSH). В приложении — раз в 15 с, пока открыт список команд. ", "\"Online / off\" indicator: ping (or the SSH port). In the app, every 15 s while the command list is open. ") +
+                        tr("Ожидание результата у самих команд выключения/включения от этой настройки не зависит.", "Waiting for the result of shutdown/power-on commands does not depend on this setting.")
                 )
                 StatusMode.entries.forEach { mode ->
                     Row(
@@ -1028,21 +1047,21 @@ private fun SupportItem() {
             modifier = Modifier.padding(start = 4.dp, end = 16.dp).size(24.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Поддержать автора", style = MaterialTheme.typography.bodyLarge)
-            Hint("SSH Commander бесплатный. Если он вам пригодился, буду рад поддержке")
+            Text(tr("Поддержать автора", "Support the author"), style = MaterialTheme.typography.bodyLarge)
+            Hint(tr("SSH Commander бесплатный. Если он вам пригодился, буду рад поддержке", "SSH Commander is free. If you find it useful, I'd appreciate your support"))
         }
     }
     if (showUrl) {
         AlertDialog(
             onDismissRequest = { showUrl = false },
-            title = { Text("Поддержать автора") },
+            title = { Text(tr("Поддержать автора", "Support the author")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Не удалось открыть браузер. Откройте адрес вручную:")
+                    Text(tr("Не удалось открыть браузер. Откройте адрес вручную:", "Could not open the browser. Open the address manually:"))
                     SelectionContainer { Text(SUPPORT_URL, style = MaterialTheme.typography.bodyLarge) }
                 }
             },
-            confirmButton = { TextButton(onClick = { showUrl = false }) { Text("Закрыть") } },
+            confirmButton = { TextButton(onClick = { showUrl = false }) { Text(tr("Закрыть", "Close")) } },
         )
     }
 }

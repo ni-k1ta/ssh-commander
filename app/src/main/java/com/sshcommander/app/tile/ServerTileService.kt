@@ -1,5 +1,6 @@
 package com.sshcommander.app.tile
 
+import com.sshcommander.app.tr
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
@@ -58,7 +59,7 @@ class ServerTileService : TileService() {
         val tile = qsTile ?: return
         val t = toggle()
         val state = if (AppSettings.statusMode(this).show) t?.let { HostStatus.get(this, it.host)?.state } else null
-        tile.label = "Сервер"
+        tile.label = tr("Сервер", "Server")
         tile.icon = Icon.createWithResource(this, if (state == HostState.OFFLINE) R.drawable.ic_wake else R.drawable.ic_power)
         tile.state = when (state) {
             HostState.ONLINE -> Tile.STATE_ACTIVE
@@ -66,9 +67,9 @@ class ServerTileService : TileService() {
         }
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = when {
-                t == null -> "Меню команд"
-                state == HostState.ONLINE -> "В сети"
-                state == HostState.OFFLINE -> "Выключен"
+                t == null -> tr("Меню команд", "Command menu")
+                state == HostState.ONLINE -> tr("В сети", "Online")
+                state == HostState.OFFLINE -> tr("Выключен", "Off")
                 else -> t.host
             }
         }

@@ -106,7 +106,7 @@ class QuickMenuActivity : ComponentActivity() {
                     if (PowerJobs.isRunning(c.id)) { watch(c.id); return } // already running: just show it
                     if (c.powerAction != null) {
                         watch(c.id)
-                        if (!startPower(c)) Toast.makeText(this, "Не удалось запустить", Toast.LENGTH_SHORT).show()
+                        if (!startPower(c)) Toast.makeText(this, tr("Не удалось запустить", "Could not start"), Toast.LENGTH_SHORT).show()
                     } else runPlain(c)
                 }
 
@@ -121,12 +121,12 @@ class QuickMenuActivity : ComponentActivity() {
                         autoRunId != null -> {
                             val c = commands.firstOrNull()
                             if (c != null) request(c, oneTap = true) else {
-                                Toast.makeText(this@QuickMenuActivity, "Команда не найдена", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@QuickMenuActivity, tr("Команда не найдена", "Command not found"), Toast.LENGTH_SHORT).show()
                                 finish()
                             }
                         }
                         intent.hasExtra(EXTRA_TOGGLE) && toggle == null -> {
-                            Toast.makeText(this@QuickMenuActivity, "Для сервера нет команд включения/выключения", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@QuickMenuActivity, tr("Для сервера нет команд включения/выключения", "The server has no power-on or shutdown commands"), Toast.LENGTH_LONG).show()
                             finish()
                         }
                         toggle != null -> {
@@ -151,15 +151,15 @@ class QuickMenuActivity : ComponentActivity() {
                     }
                 }
                 QuickMenu(
-                    title = if (toggle != null) "Сервер ${toggle.label}" else "Сервер",
+                    title = if (toggle != null) tr("Сервер ${toggle.label}", "Server ${toggle.label}") else tr("Сервер", "Server"),
                     header = if (toggle != null) ({
-                        if (checking) Text("Проверяем, в сети ли сервер…", style = MaterialTheme.typography.bodyMedium)
+                        if (checking) Text(tr("Проверяем, в сети ли сервер…", "Checking whether the server is online…"), style = MaterialTheme.typography.bodyMedium)
                         else if (statusMode.outsideApp) HostStateText(statuses[toggle.host.lowercase()], long = true)
                         else if (statusMode.show) Column {
                             HostStateText(statuses[toggle.host.lowercase()], long = true)
-                            Text("Последняя проверка из приложения. Выберите действие.", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Последняя проверка из приложения. Выберите действие.", "Last check from the app. Pick an action."), style = MaterialTheme.typography.bodySmall)
                         }
-                        else Text("Проверка статуса отключена в настройках — выберите действие.", style = MaterialTheme.typography.bodyMedium)
+                        else Text(tr("Проверка статуса отключена в настройках — выберите действие.", "Status checks are off in the settings: pick an action."), style = MaterialTheme.typography.bodyMedium)
                     }) else null,
                     commands = commands,
                     statuses = if (statusMode.show) statuses else emptyMap(),
@@ -243,7 +243,7 @@ private fun QuickMenu(
                 header?.let { Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) { it() } }
                 if (commands.isEmpty()) {
                     Text(
-                        "Команд пока нет. Добавьте их в приложении.",
+                        tr("Команд пока нет. Добавьте их в приложении.", "No commands yet. Add them in the app."),
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                     )
                 }
@@ -301,15 +301,15 @@ private fun QuickMenu(
                 }
                 if (power.any { it.active }) {
                     Text(
-                        "Окно можно закрыть — ход выполнения останется в уведомлении и на виджете.",
+                        tr("Окно можно закрыть — ход выполнения останется в уведомлении и на виджете.", "You can close this window: progress stays in the notification and on the widget."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onOpenApp) { Text("Настроить") }
-                    TextButton(onClick = onClose) { Text("Закрыть") }
+                    TextButton(onClick = onOpenApp) { Text(tr("Настроить", "Set up")) }
+                    TextButton(onClick = onClose) { Text(tr("Закрыть", "Close")) }
                 }
             }
         }

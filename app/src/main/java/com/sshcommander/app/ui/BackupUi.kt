@@ -1,5 +1,6 @@
 package com.sshcommander.app.ui
 
+import com.sshcommander.app.tr
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,26 +68,26 @@ private fun ExportFlow(commands: List<Command>, servers: List<Server>, onDone: (
                     ctx.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                 }.isSuccess
             }
-            Toast.makeText(ctx, if (ok) "Сохранено: серверов ${servers.size}, команд ${commands.size}" else "Не удалось сохранить файл", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, if (ok) tr("Сохранено: серверов ${servers.size}, команд ${commands.size}", "Saved: ${servers.size} servers, ${commands.size} commands") else tr("Не удалось сохранить файл", "Could not save the file"), Toast.LENGTH_LONG).show()
             onDone()
         }
     }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Экспорт команд") },
+        title = { Text(tr("Экспорт команд", "Export commands")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("В файл попадут все команды (с паролями) и SSH-ключ приложения. Задайте пароль, чтобы файл был зашифрован.")
+                Text(tr("В файл попадут все команды (с паролями) и SSH-ключ приложения. Задайте пароль, чтобы файл был зашифрован.", "The file will contain all commands (with passwords) and the app's SSH key. Set a password to encrypt the file."))
                 OutlinedTextField(
                     password, { password = it },
-                    label = { Text("Пароль файла (необязательно)") }, singleLine = true,
+                    label = { Text(tr("Пароль файла (необязательно)", "File password (optional)")) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (password.isEmpty()) {
                     Text(
-                        "Без пароля файл не зашифрован — храните его в надёжном месте.",
+                        tr("Без пароля файл не зашифрован — храните его в надёжном месте.", "Without a password the file is not encrypted: keep it in a safe place."),
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -96,9 +97,9 @@ private fun ExportFlow(commands: List<Command>, servers: List<Server>, onDone: (
             TextButton(onClick = {
                 val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 create.launch("ssh-commander-$date.json")
-            }) { Text("Сохранить файл") }
+            }) { Text(tr("Сохранить файл", "Save file")) }
         },
-        dismissButton = { TextButton(onClick = onDone) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDone) { Text(tr("Отмена", "Cancel")) } },
     )
 }
 
@@ -122,7 +123,7 @@ private fun ImportFlow(current: List<Command>, onImport: (Backup.Content) -> Uni
         } catch (e: Backup.WrongPasswordException) {
             askPassword = true; error = e.message
         } catch (e: Exception) {
-            Toast.makeText(ctx, e.message ?: "Не удалось прочитать файл", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, e.message ?: tr("Не удалось прочитать файл", "Could not read the file"), Toast.LENGTH_LONG).show()
             onDone()
         }
     }
@@ -132,19 +133,19 @@ private fun ImportFlow(current: List<Command>, onImport: (Backup.Content) -> Uni
         text = runCatching {
             ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
         }.getOrNull()
-        if (text == null) { Toast.makeText(ctx, "Не удалось открыть файл", Toast.LENGTH_LONG).show(); onDone() } else tryParse()
+        if (text == null) { Toast.makeText(ctx, tr("Не удалось открыть файл", "Could not open the file"), Toast.LENGTH_LONG).show(); onDone() } else tryParse()
     }
     LaunchedEffect(Unit) { open.launch(arrayOf("application/json", "text/plain", "*/*")) }
 
     if (askPassword) {
         AlertDialog(
             onDismissRequest = onDone,
-            title = { Text("Файл зашифрован") },
+            title = { Text(tr("Файл зашифрован", "The file is encrypted")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         password, { password = it },
-                        label = { Text("Пароль файла") }, singleLine = true,
+                        label = { Text(tr("Пароль файла", "File password")) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
@@ -152,8 +153,8 @@ private fun ImportFlow(current: List<Command>, onImport: (Backup.Content) -> Uni
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = { TextButton(onClick = ::tryParse, enabled = password.isNotEmpty()) { Text("Открыть") } },
-            dismissButton = { TextButton(onClick = onDone) { Text("Отмена") } },
+            confirmButton = { TextButton(onClick = ::tryParse, enabled = password.isNotEmpty()) { Text(tr("Открыть", "Open")) } },
+            dismissButton = { TextButton(onClick = onDone) { Text(tr("Отмена", "Cancel")) } },
         )
     }
 
@@ -161,22 +162,22 @@ private fun ImportFlow(current: List<Command>, onImport: (Backup.Content) -> Uni
         val updated = c.commands.count { i -> current.any { it.id == i.id } }
         AlertDialog(
             onDismissRequest = onDone,
-            title = { Text("Импортировать?") },
+            title = { Text(tr("Импортировать?", "Import?")) },
             text = {
                 Text(
-                    (if (c.servers.isNotEmpty()) "Серверов в файле: ${c.servers.size}.\n" else "") +
-                    "Команд в файле: ${c.commands.size} (новых ${c.commands.size - updated}, заменят существующие: $updated)." +
-                        if (c.key != null) "\n\nВ файле есть SSH-ключ — он заменит текущий ключ приложения." else ""
+                    (if (c.servers.isNotEmpty()) tr("Серверов в файле: ${c.servers.size}.\n", "Servers in the file: ${c.servers.size}.\n") else "") +
+                    tr("Команд в файле: ${c.commands.size} (новых ${c.commands.size - updated}, заменят существующие: $updated).", "Commands in the file: ${c.commands.size} (new ${c.commands.size - updated}, replacing existing: $updated).") +
+                        if (c.key != null) tr("\n\nВ файле есть SSH-ключ — он заменит текущий ключ приложения.", "\n\nThe file contains an SSH key: it will replace the app's current key.") else ""
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     onImport(c)
-                    Toast.makeText(ctx, "Импортировано команд: ${c.commands.size}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, tr("Импортировано команд: ${c.commands.size}", "Commands imported: ${c.commands.size}"), Toast.LENGTH_LONG).show()
                     onDone()
-                }) { Text("Импортировать") }
+                }) { Text(tr("Импортировать", "Import")) }
             },
-            dismissButton = { TextButton(onClick = onDone) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = onDone) { Text(tr("Отмена", "Cancel")) } },
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.sshcommander.app.widget
 
+import com.sshcommander.app.tr
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -106,7 +107,7 @@ object Widgets {
         val entries = PowerJobs.entries.value
         views.setImageViewResource(R.id.widget_icon, R.drawable.ic_power)
         views.setInt(R.id.widget_icon, "setColorFilter", 0xFF4ADE80.toInt())
-        views.setTextViewText(R.id.widget_label, ctx.getString(R.string.widget_label))
+        views.setTextViewText(R.id.widget_label, tr("Сервер", "Server"))
         val active = entries.values.filter { it.active }.minByOrNull { it.startedAt }
         setStatus(views, active?.shortText, null, active != null)
         views.setViewVisibility(R.id.widget_cancel, View.GONE)
@@ -161,15 +162,15 @@ object Widgets {
         val state = status?.state ?: HostState.UNKNOWN
         val (icon, color, label) = when {
             active != null -> Triple(R.drawable.ic_power, 0xFFFBBF24, active.name)
-            state == HostState.ONLINE -> Triple(R.drawable.ic_power, 0xFF4ADE80, "В сети")
-            state == HostState.OFFLINE -> Triple(R.drawable.ic_wake, 0xFF94A3B8, "Выключен")
-            else -> Triple(R.drawable.ic_power, 0xFF94A3B8, "Сервер")
+            state == HostState.ONLINE -> Triple(R.drawable.ic_power, 0xFF4ADE80, tr("В сети", "Online"))
+            state == HostState.OFFLINE -> Triple(R.drawable.ic_wake, 0xFF94A3B8, tr("Выключен", "Off"))
+            else -> Triple(R.drawable.ic_power, 0xFF94A3B8, tr("Сервер", "Server"))
         }
         views.setImageViewResource(R.id.widget_icon, icon)
         views.setInt(R.id.widget_icon, "setColorFilter", color.toInt())
         views.setTextViewText(R.id.widget_label, label)
         val text = when {
-            toggle == null -> "нет команд"
+            toggle == null -> tr("нет команд", "no commands")
             active != null -> active.shortText
             status != null -> host + " · " + time(status.at)
             else -> host
@@ -187,7 +188,7 @@ object Widgets {
         )
     }
 
-    private fun time(at: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+    private fun time(at: Long) = SimpleDateFormat("HH:mm", com.sshcommander.app.L.locale).format(Date(at))
 
     private fun setStatus(views: RemoteViews, text: String?, ok: Boolean?, active: Boolean) {
         if (text.isNullOrEmpty()) {

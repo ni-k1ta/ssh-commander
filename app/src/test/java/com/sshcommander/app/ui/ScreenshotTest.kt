@@ -31,11 +31,13 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "ru-w393dp-h852dp-xhdpi")
+@Config(qualifiers = "en-w393dp-h852dp-xhdpi")
 class ScreenshotTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    init { com.sshcommander.app.L.apply(com.sshcommander.app.AppLanguage.EN) }
 
     private fun shot(name: String, dark: Boolean, content: @Composable () -> Unit) {
         // freeze animations on a readable frame (an indeterminate spinner at t=0 is just a dot)
@@ -46,18 +48,18 @@ class ScreenshotTest {
     }
 
     private val server = Server(
-        id = "srv", name = "Домашний сервер", host = "192.168.1.20", user = "admin",
+        id = "srv", name = "Home server", host = "192.168.1.20", user = "admin",
         authType = AuthType.KEY, mac = "3C:7C:3F:1A:2B:4C", broadcast = "192.168.1.255",
     )
 
     private val commands = listOf(
-        Command(id = "wake", name = "Включить", type = CommandType.WOL, icon = CommandIcon.WAKE),
+        Command(id = "wake", name = "Power on", type = CommandType.WOL, icon = CommandIcon.WAKE),
         Command(
-            id = "off", name = "Выключить", icon = CommandIcon.POWER,
+            id = "off", name = "Shut down", icon = CommandIcon.POWER,
             script = "sudo systemctl poweroff", waitMode = WaitMode.SHUTDOWN, confirmRun = true,
         ),
-        Command(id = "reboot", name = "Перезагрузить", icon = CommandIcon.RESTART, script = "sudo systemctl reboot", waitMode = WaitMode.REBOOT),
-        Command(id = "backup", name = "Запустить бэкап", icon = CommandIcon.TERMINAL, script = "~/scripts/backup.sh"),
+        Command(id = "reboot", name = "Reboot", icon = CommandIcon.RESTART, script = "sudo systemctl reboot", waitMode = WaitMode.REBOOT),
+        Command(id = "backup", name = "Run backup", icon = CommandIcon.TERMINAL, script = "~/scripts/backup.sh"),
     ).map { server.applyTo(it) }
 
     private fun entry(id: String, name: String, action: PowerAction, s: PowerState, active: Boolean, ok: Boolean?, ago: Long) =
@@ -74,13 +76,13 @@ class ScreenshotTest {
         HostStatus.set(ctx, server.host, HostState.OFFLINE)
         PowerJobs.showForPreview(
             entry(
-                "wake", "Включить", PowerAction.WAKE,
+                "wake", "Power on", PowerAction.WAKE,
                 PowerState.Waiting(WaitPhase.WAIT_PING, 23_000, 240_000, checks = 23, packetsSent = 3),
                 active = true, ok = null, ago = 0,
             )
         )
         PowerJobs.showForPreview(
-            entry("off", "Выключить", PowerAction.SHUTDOWN, PowerState.Succeeded(16_000), active = false, ok = true, ago = 3_600_000)
+            entry("off", "Shut down", PowerAction.SHUTDOWN, PowerState.Succeeded(16_000), active = false, ok = true, ago = 3_600_000)
         )
     }
 

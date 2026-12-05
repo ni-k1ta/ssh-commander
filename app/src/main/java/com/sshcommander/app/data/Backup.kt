@@ -1,5 +1,6 @@
 package com.sshcommander.app.data
 
+import com.sshcommander.app.tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -19,8 +20,8 @@ object Backup {
     private const val FORMAT = "ssh-commander-backup"
     private const val ITERATIONS = 120_000
 
-    class NeedPasswordException : Exception("Файл зашифрован — введите пароль")
-    class WrongPasswordException : Exception("Неверный пароль")
+    class NeedPasswordException : Exception(tr("Файл зашифрован — введите пароль", "The file is encrypted: enter the password"))
+    class WrongPasswordException : Exception(tr("Неверный пароль", "Wrong password"))
     class BadFileException(msg: String) : Exception(msg)
 
     data class Content(val commands: List<Command>, val key: SshKey?, val servers: List<Server> = emptyList())
@@ -52,8 +53,8 @@ object Backup {
     fun isEncrypted(text: String): Boolean = runCatching { JSONObject(text).has("encrypted") }.getOrDefault(false)
 
     fun import(text: String, password: String?): Content {
-        val root = try { JSONObject(text) } catch (e: Exception) { throw BadFileException("Это не файл резервной копии") }
-        if (root.optString("format") != FORMAT) throw BadFileException("Это не файл резервной копии SSH Commander")
+        val root = try { JSONObject(text) } catch (e: Exception) { throw BadFileException(tr("Это не файл резервной копии", "This is not a backup file")) }
+        if (root.optString("format") != FORMAT) throw BadFileException(tr("Это не файл резервной копии SSH Commander", "This is not an SSH Commander backup file"))
         val payload = if (root.has("encrypted")) {
             if (password.isNullOrEmpty()) throw NeedPasswordException()
             val e = root.getJSONObject("encrypted")
@@ -66,7 +67,7 @@ object Backup {
             val plain = try { c.doFinal(unb64(e.getString("data"))) } catch (_: AEADBadTagException) { throw WrongPasswordException() }
             JSONObject(String(plain, Charsets.UTF_8))
         } else {
-            root.optJSONObject("data") ?: throw BadFileException("В файле нет данных")
+            root.optJSONObject("data") ?: throw BadFileException(tr("В файле нет данных", "The file contains no data"))
         }
         val arr = payload.optJSONArray("commands") ?: JSONArray()
         val commands = (0 until arr.length()).map { Command.fromJson(arr.getJSONObject(it)) }

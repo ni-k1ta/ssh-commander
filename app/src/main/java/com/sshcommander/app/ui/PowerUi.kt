@@ -1,5 +1,6 @@
 package com.sshcommander.app.ui
 
+import com.sshcommander.app.tr
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,17 +70,17 @@ fun rememberPowerStarter(): (Command) -> Boolean {
 @Composable
 fun ConfirmRunDialog(c: Command, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val text = when (c.powerAction) {
-        PowerAction.SHUTDOWN -> "Сервер ${c.host} будет выключен."
-        PowerAction.REBOOT -> "Сервер ${c.host} будет перезагружен."
-        PowerAction.WAKE -> "На ${c.mac.uppercase()} будет отправлен пакет пробуждения."
-        else -> "Будет выполнено на ${c.host}:\n${c.script}"
+        PowerAction.SHUTDOWN -> tr("Сервер ${c.host} будет выключен.", "Server ${c.host} will be shut down.")
+        PowerAction.REBOOT -> tr("Сервер ${c.host} будет перезагружен.", "Server ${c.host} will be rebooted.")
+        PowerAction.WAKE -> tr("На ${c.mac.uppercase()} будет отправлен пакет пробуждения.", "A wake-up packet will be sent to ${c.mac.uppercase()}.")
+        else -> tr("Будет выполнено на ${c.host}:\n${c.script}", "Will run on ${c.host}:\n${c.script}")
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${c.name}?") },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Выполнить") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(tr("Выполнить", "Run")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel")) } },
     )
 }
 
@@ -87,13 +88,13 @@ fun ConfirmRunDialog(c: Command, onConfirm: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 fun HostStateText(info: HostStatus.Info?, long: Boolean = false) {
     val (text, color) = when (info?.state) {
-        HostState.ONLINE -> "● в сети" to Color(0xFF30A46C)
-        HostState.OFFLINE -> "● выключен" to MaterialTheme.colorScheme.onSurfaceVariant
-        HostState.UNKNOWN -> "● состояние неизвестно" to Color(0xFFD97706)
-        null -> (if (long) "состояние ещё не проверялось" else "") to MaterialTheme.colorScheme.onSurfaceVariant
+        HostState.ONLINE -> tr("● в сети", "● online") to Color(0xFF30A46C)
+        HostState.OFFLINE -> tr("● выключен", "● off") to MaterialTheme.colorScheme.onSurfaceVariant
+        HostState.UNKNOWN -> tr("● состояние неизвестно", "● state unknown") to Color(0xFFD97706)
+        null -> (if (long) tr("состояние ещё не проверялось", "not checked yet") else "") to MaterialTheme.colorScheme.onSurfaceVariant
     }
     if (text.isEmpty()) return
-    val at = info?.let { " · " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.at)) }.orEmpty()
+    val at = info?.let { " · " + SimpleDateFormat("HH:mm", com.sshcommander.app.L.locale).format(Date(it.at)) }.orEmpty()
     Text(
         text + at,
         color = color,
@@ -128,7 +129,7 @@ fun PowerStatusCard(e: PowerJobs.Entry, modifier: Modifier = Modifier, title: St
                 if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = onCancel) { Text("Отменить ожидание") }
+                    OutlinedButton(onClick = onCancel) { Text(tr("Отменить ожидание", "Cancel waiting")) }
                 }
             }
         }

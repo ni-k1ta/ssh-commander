@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">SSH Commander</string>
     <string name="widget_name">SSH Commander</string>
-    <string name="widget_label">Сервер</string>
-    <string name="widget_desc">Переключатель сервера, одна команда со статусом или меню всех команд</string>
-    <string name="tile_label">Сервер</string>
-    <string name="widget_cancel">Отменить ожидание</string>
-    <string name="fgs_subtype">Ожидание выключения/включения домашнего сервера, запущенное пользователем: проверка ping раз в секунду до 4 минут с отображением прогресса и возможностью отмены.</string>
+    <string name="widget_label">Server</string>
+    <string name="widget_desc">Server toggle, one command with its status, or a menu of all commands</string>
+    <string name="tile_label">Server</string>
+    <string name="widget_cancel">Cancel waiting</string>
+    <string name="fgs_subtype">Waiting, started by the user, for the home server to shut down or power on: a ping check every second for up to 4 minutes with progress shown and the option to cancel.</string>
 </resources>

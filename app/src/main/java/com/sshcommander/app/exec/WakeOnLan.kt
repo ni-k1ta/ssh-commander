@@ -1,5 +1,6 @@
 package com.sshcommander.app.exec
 
+import com.sshcommander.app.tr
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -10,7 +11,7 @@ object WakeOnLan {
     fun isValidMac(mac: String) = MAC_REGEX.matches(mac.trim())
 
     private fun parseMac(mac: String): ByteArray {
-        require(isValidMac(mac)) { "Неверный MAC-адрес: $mac" }
+        require(isValidMac(mac)) { tr("Неверный MAC-адрес: $mac", "Invalid MAC address: $mac") }
         val hex = mac.replace(Regex("[^0-9A-Fa-f]"), "")
         return ByteArray(6) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }

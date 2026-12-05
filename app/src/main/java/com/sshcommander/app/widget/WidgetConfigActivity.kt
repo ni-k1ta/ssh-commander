@@ -1,5 +1,6 @@
 package com.sshcommander.app.widget
 
+import com.sshcommander.app.tr
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
@@ -53,34 +54,34 @@ class WidgetConfigActivity : ComponentActivity() {
                     Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
                         Column(Modifier.padding(vertical = 16.dp).width(300.dp)) {
                             Text(
-                                "Что показывать на виджете?",
+                                tr("Что показывать на виджете?", "What should the widget show?"),
                                 style = MaterialTheme.typography.titleLarge,
                                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
                             )
                             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                                Option(CommandIcon.POWER, "Меню всех команд", "Тап открывает список") { choose(Widgets.Binding.Menu) }
+                                Option(CommandIcon.POWER, tr("Меню всех команд", "Menu of all commands"), tr("Тап открывает список", "Tap opens the list")) { choose(Widgets.Binding.Menu) }
                                 toggles.forEach { t ->
                                     Option(
-                                        CommandIcon.WAKE, "Переключатель: ${t.label}",
-                                        "В сети / выключен; тап — включить или выключить",
+                                        CommandIcon.WAKE, tr("Переключатель: ${t.label}", "Toggle: ${t.label}"),
+                                        tr("В сети / выключен; тап — включить или выключить", "Online / off; tap to power on or shut down"),
                                     ) { choose(Widgets.Binding.Toggle(t.host)) }
                                 }
                                 commands.forEach { c ->
                                     Option(
                                         c.icon, c.name,
-                                        if (c.powerAction != null) "Тап — запуск, статус на виджете" else "Тап — выполнить",
+                                        if (c.powerAction != null) tr("Тап — запуск, статус на виджете", "Tap runs it, status on the widget") else tr("Тап — выполнить", "Tap runs it"),
                                     ) { choose(Widgets.Binding.One(c.id)) }
                                 }
                             }
                             if (commands.isEmpty()) {
                                 Text(
-                                    "Команд пока нет — добавьте их в приложении, затем настройте виджет заново.",
+                                    tr("Команд пока нет — добавьте их в приложении, затем настройте виджет заново.", "No commands yet: add them in the app, then set up the widget again."),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                                 )
                             }
                             TextButton(onClick = ::finish, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
-                                Text("Отмена")
+                                Text(tr("Отмена", "Cancel"))
                             }
                         }
                     }

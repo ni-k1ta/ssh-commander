@@ -1,5 +1,6 @@
 package com.sshcommander.app.data
 
+import com.sshcommander.app.tr
 import org.json.JSONObject
 import java.util.UUID
 
@@ -23,7 +24,7 @@ data class Server(
     val wolPort: Int = 9,
 ) {
     /** Name for lists: the name if set, otherwise the IP or MAC. */
-    val title: String get() = name.ifBlank { host.ifBlank { mac.uppercase().ifBlank { "Без адреса" } } }
+    val title: String get() = name.ifBlank { host.ifBlank { mac.uppercase().ifBlank { tr("Без адреса", "No address") } } }
 
     /** Line with the address and MAC under the name. */
     val details: String
@@ -32,7 +33,7 @@ data class Server(
                 (if (user.isNotBlank()) "$user@$h" else h) + if (sshPort != 22) ":$sshPort" else ""
             },
             mac.takeIf { it.isNotBlank() }?.uppercase(),
-        ).joinToString(" · ").ifEmpty { "адрес не указан" }
+        ).joinToString(" · ").ifEmpty { tr("адрес не указан", "no address") }
 
     fun normalized() = copy(
         name = name.trim(),

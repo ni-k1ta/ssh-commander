@@ -25,6 +25,7 @@ Run commands from the app, home screen widgets, the Quick Settings tile or launc
 - **Easy setup.** Network scan for SSH servers, MAC and broadcast read from the server in one tap, switch to key login in one tap, drag to reorder commands.
 - **Confirmation** before one-tap launches, set per command.
 - **Export and import** of servers, commands and the key, optionally encrypted with a password.
+- **English and Russian interface.** Follows the system language on first launch (Russian for Russian, English for any other); can be changed in *Settings*.
 
 ## Installation
 

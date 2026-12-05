@@ -19,6 +19,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PowerFlowsTest {
+    // texts below are checked in Russian
+    init { com.sshcommander.app.L.apply(com.sshcommander.app.AppLanguage.RU) }
+
 
     /** Fake: the ping reply is a function of virtual time (ms). */
     private class FakeProber(

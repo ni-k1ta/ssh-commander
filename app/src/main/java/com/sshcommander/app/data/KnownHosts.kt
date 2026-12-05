@@ -1,5 +1,6 @@
 package com.sshcommander.app.data
 
+import com.sshcommander.app.tr
 import android.content.Context
 import org.json.JSONObject
 
@@ -13,9 +14,9 @@ object KnownHosts {
     data class Entry(val hostPort: String, val type: String, val key: String, val fingerprint: String, val at: Long)
 
     class ChangedException(hostPort: String, old: String, new: String) : Exception(
-        "Ключ сервера $hostPort изменился!\nБыл: $old\nСтал: $new\n\n" +
-            "Если сервер переустанавливали — откройте «SSH-ключ → Известные серверы» и забудьте старый ключ. " +
-            "Если нет — возможно, кто-то подменяет сервер."
+        tr("Ключ сервера $hostPort изменился!\nБыл: $old\nСтал: $new\n\n", "The key of server $hostPort has changed!\nWas: $old\nNow: $new\n\n") +
+            tr("Если сервер переустанавливали — откройте «SSH-ключ → Известные серверы» и забудьте старый ключ. ", "If the server was reinstalled, open \"SSH key → Known servers\" and forget the old key. ") +
+            tr("Если нет — возможно, кто-то подменяет сервер.", "If not, someone may be impersonating the server.")
     )
 
     @Volatile private var appCtx: Context? = null

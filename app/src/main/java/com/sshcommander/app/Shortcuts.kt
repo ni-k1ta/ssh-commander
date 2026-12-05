@@ -28,8 +28,8 @@ object Shortcuts {
 
     private fun info(ctx: Context, c: Command, rank: Int = 0) =
         ShortcutInfoCompat.Builder(ctx, c.id)
-            .setShortLabel(c.name.take(24).ifEmpty { "Команда" })
-            .setLongLabel(c.name.take(48).ifEmpty { "Команда" })
+            .setShortLabel(c.name.take(24).ifEmpty { tr("Команда", "Command") })
+            .setLongLabel(c.name.take(48).ifEmpty { tr("Команда", "Command") })
             .setIcon(IconCompat.createWithAdaptiveBitmap(iconBitmap(ctx, c)))
             .setIntent(runIntent(ctx, c.id))
             .setRank(rank)
@@ -45,7 +45,7 @@ object Shortcuts {
             val ids = list.map { it.id }.toSet()
             val pinned = ShortcutManagerCompat.getShortcuts(ctx, ShortcutManagerCompat.FLAG_MATCH_PINNED)
             val stale = pinned.map { it.id }.filter { it !in ids }
-            if (stale.isNotEmpty()) ShortcutManagerCompat.disableShortcuts(ctx, stale, "Команда удалена")
+            if (stale.isNotEmpty()) ShortcutManagerCompat.disableShortcuts(ctx, stale, tr("Команда удалена", "Command deleted"))
             val alive = list.filter { c -> pinned.any { it.id == c.id } }
             if (alive.isNotEmpty()) ShortcutManagerCompat.updateShortcuts(ctx, alive.map { info(ctx, it) })
         } catch (_: Exception) {

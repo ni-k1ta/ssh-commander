@@ -1,5 +1,6 @@
 package com.sshcommander.app.power
 
+import com.sshcommander.app.tr
 import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
@@ -112,14 +113,14 @@ class PowerService : Service() {
             .setContentIntent(openAppIntent(this))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         val first = active.firstOrNull()
-        if (first == null) return b.setContentTitle("SSH Commander").setContentText("Запуск…").build()
+        if (first == null) return b.setContentTitle("SSH Commander").setContentText(tr("Запуск…", "Starting…")).build()
         b.setContentTitle(first.name)
             .setContentText(first.longText.lineSequence().joinToString(" · "))
             .setStyle(NotificationCompat.BigTextStyle().bigText(active.joinToString("\n\n") { "${it.name}: ${it.longText}" }))
         val p = first.progress
         if (p != null) b.setProgress(1000, (p * 1000).toInt(), false) else b.setProgress(0, 0, true)
         active.take(2).forEach {
-            b.addAction(0, if (active.size == 1) "Отменить" else "Отменить: ${it.name}", cancelIntent(this, it.commandId))
+            b.addAction(0, if (active.size == 1) tr("Отменить", "Cancel") else tr("Отменить: ${it.name}", "Cancel: ${it.name}"), cancelIntent(this, it.commandId))
         }
         return b.build()
     }
@@ -180,11 +181,11 @@ class PowerService : Service() {
             val nm = NotificationManagerCompat.from(ctx)
             nm.createNotificationChannel(
                 NotificationChannelCompat.Builder(CH_PROGRESS, NotificationManagerCompat.IMPORTANCE_LOW)
-                    .setName("Ход выполнения").setDescription("Ожидание выключения / включения сервера").build()
+                    .setName(tr("Ход выполнения", "Progress")).setDescription(tr("Ожидание выключения / включения сервера", "Waiting for the server to shut down / power on")).build()
             )
             nm.createNotificationChannel(
                 NotificationChannelCompat.Builder(CH_RESULT, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                    .setName("Результаты").setDescription("Итог выключения / включения сервера").build()
+                    .setName(tr("Результаты", "Results")).setDescription(tr("Итог выключения / включения сервера", "Result of shutting down / powering on the server")).build()
             )
         }
     }

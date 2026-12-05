@@ -1,5 +1,6 @@
 package com.sshcommander.app.power
 
+import com.sshcommander.app.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -97,7 +98,7 @@ object PowerFlows {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return@guarded PowerState.Failed("пакет пробуждения не отправлен: ${e.message ?: e.javaClass.simpleName}")
+            return@guarded PowerState.Failed(tr("пакет пробуждения не отправлен: ${e.message ?: e.javaClass.simpleName}", "wake-up packet not sent: ${e.message ?: e.javaClass.simpleName}"))
         }
         markSent()
         val resend = Resend(sendPacket, cfg.resendIntervalMs, cfg.resendWindowMs)

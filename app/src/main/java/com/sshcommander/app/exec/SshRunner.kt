@@ -1,5 +1,6 @@
 package com.sshcommander.app.exec
 
+import com.sshcommander.app.tr
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.JSchException
@@ -60,15 +61,15 @@ object SshRunner {
             } catch (e: InterruptedException) {
                 throw e
             } catch (e: Exception) {
-                return SendOutcome.Sent("соединение разорвано сервером")
+                return SendOutcome.Sent(tr("соединение разорвано сервером", "connection dropped by the server"))
             }
             val output = out.toString(Charsets.UTF_8.name()).trim().takeLast(2000)
             return when {
-                !channel.isClosed && session.isConnected -> SendOutcome.Sent("команда отправлена")
-                !session.isConnected -> SendOutcome.Sent("соединение разорвано сервером")
-                channel.exitStatus == 0 -> SendOutcome.Sent("команда принята")
-                channel.exitStatus == -1 -> SendOutcome.Sent("соединение закрыто сервером")
-                else -> SendOutcome.Error("код выхода ${channel.exitStatus}" + suffix(output) + sudoHint(output))
+                !channel.isClosed && session.isConnected -> SendOutcome.Sent(tr("команда отправлена", "command sent"))
+                !session.isConnected -> SendOutcome.Sent(tr("соединение разорвано сервером", "connection dropped by the server"))
+                channel.exitStatus == 0 -> SendOutcome.Sent(tr("команда принята", "command accepted"))
+                channel.exitStatus == -1 -> SendOutcome.Sent(tr("соединение закрыто сервером", "connection closed by the server"))
+                else -> SendOutcome.Error(tr("код выхода ${channel.exitStatus}", "exit code ${channel.exitStatus}") + suffix(output) + sudoHint(output))
             }
         } finally {
             runCatching { session.disconnect() }
@@ -78,7 +79,7 @@ object SshRunner {
     private fun connect(cmd: Command, key: SshKey?): Session {
         val jsch = JSch()
         if (cmd.authType == AuthType.KEY) {
-            requireNotNull(key) { "SSH-ключ не создан. Откройте экран «SSH-ключ» в приложении." }
+            requireNotNull(key) { tr("SSH-ключ не создан. Откройте экран «SSH-ключ» в приложении.", "No SSH key yet. Open the \"SSH key\" screen in the app.") }
             jsch.addIdentity("ssh-commander", key.privateKey.toByteArray(), key.publicKey.toByteArray(), null)
         }
         val session = jsch.getSession(cmd.user, cmd.host, cmd.sshPort)
@@ -119,13 +120,13 @@ object SshRunner {
                 while (stdout.available() > 0) { val n = stdout.read(buf); if (n < 0) break; out.write(buf, 0, n) }
                 while (stderr.available() > 0) { val n = stderr.read(buf); if (n < 0) break; out.write(buf, 0, n) }
                 if (channel.isClosed && stdout.available() == 0 && stderr.available() == 0) break
-                if (System.currentTimeMillis() > deadline) throw java.io.IOException("команда не завершилась за ${timeoutMs / 1000} с")
+                if (System.currentTimeMillis() > deadline) throw java.io.IOException(tr("команда не завершилась за ${timeoutMs / 1000} с", "the command did not finish in ${timeoutMs / 1000} s"))
                 Thread.sleep(50)
             }
             val text = out.toString(Charsets.UTF_8.name())
             val exit = channel.exitStatus
             channel.disconnect()
-            if (exit != 0) throw java.io.IOException("код выхода $exit" + suffix(text.trim().takeLast(1000)))
+            if (exit != 0) throw java.io.IOException(tr("код выхода $exit", "exit code $exit") + suffix(text.trim().takeLast(1000)))
             return text
         } finally {
             session.disconnect()
@@ -137,9 +138,9 @@ object SshRunner {
      * and check that key login works. Throws an exception with the reason on failure.
      */
     fun installKey(cmd: Command, key: SshKey) {
-        require(cmd.authType == AuthType.PASSWORD) { "Нужен вход по паролю" }
+        require(cmd.authType == AuthType.PASSWORD) { tr("Нужен вход по паролю", "Password login is required") }
         val pub = key.publicKey.trim()
-        require(!pub.contains('\'') && !pub.contains('\n')) { "Некорректный открытый ключ" }
+        require(!pub.contains('\'') && !pub.contains('\n')) { tr("Некорректный открытый ключ", "Invalid public key") }
         capture(
             cmd, null,
             "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 700 ~/.ssh && " +
@@ -150,8 +151,8 @@ object SshRunner {
             capture(cmd.copy(authType = AuthType.KEY, password = ""), key, "true")
         } catch (e: Exception) {
             throw java.io.IOException(
-                "Ключ добавлен, но вход по нему не удался: ${describe(e)}. " +
-                    "Проверьте, что на сервере разрешён вход по ключу (PubkeyAuthentication yes).", e,
+                tr("Ключ добавлен, но вход по нему не удался: ${describe(e)}. ", "The key was added, but logging in with it failed: ${describe(e)}. ") +
+                    tr("Проверьте, что на сервере разрешён вход по ключу (PubkeyAuthentication yes).", "Check that key login is allowed on the server (PubkeyAuthentication yes)."), e,
             )
         }
     }
@@ -201,10 +202,10 @@ object SshRunner {
 
             val output = out.toString(Charsets.UTF_8.name()).trim().takeLast(3000)
             return when {
-                timedOut -> RunResult(true, "Команда запущена, но не завершилась за ${WAIT_MS / 1000} с" + suffix(output))
-                exit == 0 -> RunResult(true, "Выполнено" + suffix(output))
-                exit == -1 -> RunResult(true, "Соединение закрыто сервером (похоже, он выключается или перезагружается)" + suffix(output))
-                else -> RunResult(false, "Код выхода $exit" + suffix(output) + sudoHint(output))
+                timedOut -> RunResult(true, tr("Команда запущена, но не завершилась за ${WAIT_MS / 1000} с", "The command started but did not finish in ${WAIT_MS / 1000} s") + suffix(output))
+                exit == 0 -> RunResult(true, tr("Выполнено", "Done") + suffix(output))
+                exit == -1 -> RunResult(true, tr("Соединение закрыто сервером (похоже, он выключается или перезагружается)", "Connection closed by the server (it seems to be shutting down or rebooting)") + suffix(output))
+                else -> RunResult(false, tr("Код выхода $exit", "Exit code $exit") + suffix(output) + sudoHint(output))
             }
         } finally {
             session.disconnect()
@@ -216,7 +217,7 @@ object SshRunner {
     private fun sudoHint(output: String) =
         if (output.contains("terminal is required") || output.contains("password is required") ||
             output.contains("no tty present") || output.contains("incorrect password")
-        ) "\n\nsudo требует пароль: включите «sudo запрашивает пароль» в настройках команды или настройте NOPASSWD на сервере."
+        ) tr("\n\nsudo требует пароль: включите «sudo запрашивает пароль» в настройках сервера или настройте NOPASSWD на сервере.", "\n\nsudo wants a password: turn on \"sudo asks for a password\" in the server settings or set up NOPASSWD on the server.")
         else ""
 
     fun generateKey(): SshKey {
@@ -236,14 +237,14 @@ object SshRunner {
         val cause = e.cause
         return when {
             e is JSchException && (msg.contains("Auth fail", true) || msg.contains("Auth cancel", true)) ->
-                "Ошибка авторизации: неверный логин/пароль или ключ не добавлен на сервер"
-            e is UnknownHostException || cause is UnknownHostException -> "Не удалось найти хост: $msg"
+                tr("Ошибка авторизации: неверный логин/пароль или ключ не добавлен на сервер", "Authentication failed: wrong login/password, or the key is not added on the server")
+            e is UnknownHostException || cause is UnknownHostException -> tr("Не удалось найти хост: $msg", "Host not found: $msg")
             e is SocketTimeoutException || cause is SocketTimeoutException || msg.contains("timeout", true) ->
-                "Сервер не отвечает (таймаут). Он включён и доступен из этой сети?"
+                tr("Сервер не отвечает (таймаут). Он включён и доступен из этой сети?", "The server does not respond (timeout). Is it on and reachable from this network?")
             e is ConnectException || cause is ConnectException || msg.contains("refused", true) ->
-                "Подключение отклонено: сервер недоступен или SSH не запущен"
+                tr("Подключение отклонено: сервер недоступен или SSH не запущен", "Connection refused: the server is unreachable or SSH is not running")
             e is NoRouteToHostException || cause is NoRouteToHostException || msg.contains("unreachable", true) ->
-                "Нет маршрута до сервера (проверьте Wi-Fi / VPN)"
+                tr("Нет маршрута до сервера (проверьте Wi-Fi / VPN)", "No route to the server (check Wi-Fi / VPN)")
             else -> msg
         }
     }

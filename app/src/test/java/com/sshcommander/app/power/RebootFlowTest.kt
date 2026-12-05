@@ -13,6 +13,9 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RebootFlowTest {
+    // texts below are checked in Russian
+    init { com.sshcommander.app.L.apply(com.sshcommander.app.AppLanguage.RU) }
+
 
     private class Fake(
         val now: () -> Long,

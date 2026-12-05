@@ -1,5 +1,6 @@
 package com.sshcommander.app.ui
 
+import com.sshcommander.app.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,11 +72,11 @@ private fun FormattedField(
 fun MacField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) =
     FormattedField(
         value, onChange, InputFormat::mac,
-        label = "MAC-адрес сетевой карты сервера",
+        label = tr("MAC-адрес сетевой карты сервера", "MAC address of the server's network card"),
         placeholder = "AA:BB:CC:DD:EE:FF",
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
         modifier = modifier,
-        supporting = "Двоеточия ставятся сами. Можно получить с сервера по SSH",
+        supporting = tr("Двоеточия ставятся сами. Можно получить с сервера по SSH", "Colons are added automatically. Can be read from the server over SSH"),
         trailing = trailing,
     )
 
@@ -116,11 +117,11 @@ fun ScanDialog(onPick: (NetScanner.Found, Subnet) -> Unit, onDismiss: () -> Unit
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Серверы в сети") },
+        title = { Text(tr("Серверы в сети", "Servers on the network")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (subnet == null) {
-                    Text("Телефон не подключён к Wi-Fi. Поиск работает только в локальной сети.")
+                    Text(tr("Телефон не подключён к Wi-Fi. Поиск работает только в локальной сети.", "The phone is not on Wi-Fi. The search works only on the local network."))
                     return@Column
                 }
                 if (!finished) {
@@ -128,9 +129,9 @@ fun ScanDialog(onPick: (NetScanner.Found, Subnet) -> Unit, onDismiss: () -> Unit
                         progress = { if (total == 0) 0f else done.toFloat() / total },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text("Проверяем SSH (порт 22): $done из $total", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Проверяем SSH (порт 22): $done из $total", "Checking SSH (port 22): $done of $total"), style = MaterialTheme.typography.bodySmall)
                 } else if (found.isEmpty()) {
-                    Text("SSH-серверов не найдено. Сервер включён и подключён к той же сети?")
+                    Text(tr("SSH-серверов не найдено. Сервер включён и подключён к той же сети?", "No SSH servers found. Is the server on and connected to the same network?"))
                 }
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(found, key = { it.ip }) { f ->
@@ -146,6 +147,6 @@ fun ScanDialog(onPick: (NetScanner.Found, Subnet) -> Unit, onDismiss: () -> Unit
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(if (finished) "Закрыть" else "Отмена") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(if (finished) tr("Закрыть", "Close") else tr("Отмена", "Cancel")) } },
     )
 }
