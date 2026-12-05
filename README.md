@@ -8,16 +8,12 @@ Control your home server from the phone: power it on with Wake-on-LAN, shut it d
 
 Run commands from the app, home screen widgets, the Quick Settings tile or launcher shortcuts.
 
-## How it works
-
-```mermaid
-flowchart LR
-    P["SSH Commander<br/>on the phone"] -- "Wake-on-LAN packet" --> S["Home server"]
-    P -- "SSH command" --> S
-    P -. "ping / SSH port:<br/>is it on?" .-> S
-```
-
-The phone sends a magic packet or an SSH command over your home network, then checks with ping and the SSH port until the server is really up or really off.
+<p>
+  <img src="app/screenshots/list_light.png" width="200" alt="Command list with a power-on in progress">
+  <img src="app/screenshots/edit_command_light.png" width="200" alt="Editing a shutdown command">
+  <img src="app/screenshots/server_dark.png" width="200" alt="Server settings">
+  <img src="app/screenshots/list_dark.png" width="200" alt="Command list, dark theme">
+</p>
 
 ## Features
 

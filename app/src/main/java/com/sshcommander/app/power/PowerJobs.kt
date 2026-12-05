@@ -122,6 +122,11 @@ object PowerJobs {
         prefs(ctx).edit().putString(e.commandId, o.toString()).apply()
     }
 
+    /** Shows an entry without running anything: for screenshots. */
+    internal fun showForPreview(e: Entry) {
+        _entries.update { it + (e.commandId to e) }
+    }
+
     fun forget(ctx: Context, id: String) {
         prefs(ctx).edit().remove(id).apply()
         _entries.update { it - id }

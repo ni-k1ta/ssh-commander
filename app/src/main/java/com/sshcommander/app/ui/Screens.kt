@@ -137,6 +137,8 @@ fun ListScreen(
     onImport: (Backup.Content) -> Unit,
     onSettings: () -> Unit,
     onServers: () -> Unit,
+    /** Periodic online checks while the list is shown; off for screenshots. */
+    checkStatus: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -152,7 +154,7 @@ fun ListScreen(
     // while the list is on screen, check whether the servers are online (every 15 s)
     val hosts = commands.mapNotNull { c -> c.statusHost?.let { it to c.sshPort } }
         .distinctBy { it.first.lowercase() }
-    if (statusMode.inApp) LaunchedEffect(hosts) {
+    if (checkStatus && statusMode.inApp) LaunchedEffect(hosts) {
         HostStatus.load(ctx)
         while (true) {
             hosts.forEach { (h, port) ->
