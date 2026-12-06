@@ -55,7 +55,7 @@ The phone must be on the same network as the server for Wake-on-LAN.
 
 ## Support
 
-SSH Commander is free. If you find it useful, I'd appreciate your support: [ni-k1ta.github.io/support](https://ni-k1ta.github.io/support/).
+SSH Commander is free. If it saved you a trip to the power button, I'd appreciate your support: [ni-k1ta.github.io/support](https://ni-k1ta.github.io/support/).
 
 ## License
 
