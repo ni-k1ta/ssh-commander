@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/ni-k1ta/wakeshell)](https://github.com/ni-k1ta/wakeshell/releases/latest)
 [![License: freeware](https://img.shields.io/badge/License-freeware-blue.svg)](LICENSE)
 
-Control your home server from the phone: power it on with Wake-on-LAN, shut it down or reboot it, and run your own commands over SSH. Every power action tells you how it really ended: *Powered on*, *Powered off*, *Rebooted*, or what went wrong.
+Control your servers from the phone: power a home server on with Wake-on-LAN, shut it down or reboot it, and run your own commands over SSH. It works with any server you can reach over SSH: a home PC or NAS, a VPS, a machine behind a VPN. Every power action tells you how it really ended: *Powered on*, *Powered off*, *Rebooted*, or what went wrong.
 
 Run commands from the app, home screen widgets, the Quick Settings tile or launcher shortcuts.
 
@@ -46,7 +46,7 @@ For power commands without a `sudo` password, add a sudoers rule (`sudo visudo -
 user ALL=(ALL) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/systemctl suspend
 ```
 
-The phone must be on the same network as the server for Wake-on-LAN.
+The phone must be on the same network as the server for Wake-on-LAN. To power on a home server from anywhere, add an SSH command for a device that is always on at home (router, Raspberry Pi, NAS): `wakeonlan <MAC>` or `etherwake <MAC>`. The packet is then sent inside your home network.
 
 ## Privacy and security
 
